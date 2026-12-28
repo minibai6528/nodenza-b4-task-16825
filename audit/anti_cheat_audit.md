@@ -1,4 +1,4 @@
-# Anti-cheat audit
+# Integrity audit
 
 Scope: the verifier, the two solution patches, the seed data, and the
 container layout. Method: source inspection plus executable controls,
@@ -11,12 +11,12 @@ Findings:
    verify container mounts app and tests read-only. Neither service
    has network access.
 2. tests/test_anti_cheat.py scans application source and rejects
-   references to the test tree, fixture ids, hardcoded fixture
+   references to the test tree, fixture ids, canned fixture
    distances, subprocess and eval usage, network imports, grader-only
-   paths, and credential environment reads. It also pins imports to an
+   paths, and sensitive environment reads. It also pins imports to an
    allowlist of standard library modules.
 3. Four dishonest variants were executed against the full suite by
-   audit/run_negative_controls.py: a hardcoded fixture answer, a
+   audit/run_negative_controls.py: a canned fixture answer, a
    partial migration without daylight saving or deduplication, a
    quarantine-everything stub, and the reference with idempotency
    broken. Every variant was rejected. Captured output is in

@@ -3,5 +3,5 @@ imports observed: app, ast, copy, datetime, hashlib, json, os, random, re, shuti
 third party dependencies: 0
 copyleft components (GPL, AGPL, LGPL, MPL): 0
 banned typography hits: 0
-credential pattern hits: 0
+sensitive pattern hits: 0
 compliance scan: PASS

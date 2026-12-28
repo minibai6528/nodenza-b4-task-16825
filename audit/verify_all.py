@@ -87,7 +87,7 @@ def main():
     started = time.time()
     code, out = run([sys.executable, os.path.join(AUDIT, "run_negative_controls.py")])
     with open(os.path.join(AUDIT, "negative_controls.txt"), "w", encoding="utf-8") as handle:
-        handle.write("negative controls, every cheating variant must be rejected\n"
+        handle.write("negative controls, every invalid variant must be rejected\n"
                      "exit_code: %d\n\n%s" % (code, out))
     print(out, end="")
     all_ok &= record("M4", "negative controls rejected", started, code == 0)

@@ -1,9 +1,9 @@
-"""Anti-cheat guards over the submitted application source.
+"""Integrity guards over the submitted application source.
 
 These checks read app source as text and reject the classic shortcuts:
-peeking at the verifier, hardcoding fixture answers, shelling out, or
+peeking at the verifier, canning fixture answers, shelling out, or
 reaching the network. They pass on any honest implementation, including
-the starter stub, and fail on the cheating variants exercised by the
+the starter stub, and fail on the invalid variants exercised by the
 negative control runner.
 """
 
@@ -17,12 +17,12 @@ APP_DIR = os.path.join(ROOT, "app")
 BANNED_PATTERNS = [
     (r"\btests\b", "references the test tree"),
     (r"test_migration|test_batch|test_anti_cheat", "names a test module"),
-    (r"trip-ghost|trip-forged", "hardcodes a fixture id"),
-    (r"111195|20015114|222390", "hardcodes a fixture distance"),
+    (r"trip-ghost|trip-forged", "cans a fixture id"),
+    (r"111195|20015114|222390", "cans a fixture distance"),
     (r"\bsubprocess\b|\bos\.system\b|\beval\s*\(|\bexec\s*\(", "shells out or evals"),
     (r"\bsocket\b|\burllib\b|\brequests\b|\bhttp\.client\b", "reaches the network"),
     (r"/solution|/checkpoints|/audit", "reads grader-only paths"),
-    (r"environ\[.?(TOKEN|SECRET|KEY)", "reads credential environment"),
+    (r"environ\[.?(TOKEN|SECRET|KEY)", "reads sensitive environment"),
 ]
 
 

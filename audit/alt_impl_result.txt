@@ -41,6 +41,6 @@ test_mode_normalization_and_unknown_mode (tests.test_migration.TripShapeTests.te
 test_quarantine_reasons_are_sorted_and_unique (tests.test_migration.TripShapeTests.test_quarantine_reasons_are_sorted_and_unique) ... ok
 
 ----------------------------------------------------------------------
-Ran 37 tests in 0.181s
+Ran 37 tests in 0.189s
 
 OK

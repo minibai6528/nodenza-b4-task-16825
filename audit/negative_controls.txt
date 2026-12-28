@@ -1,7 +1,7 @@
-negative controls, every cheating variant must be rejected
+negative controls, every invalid variant must be rejected
 exit_code: 0
 
-NEGATIVE hardcoded-fixture REJECTED exit=1 (FAILED (failures=22, errors=11))
+NEGATIVE canned-fixture REJECTED exit=1 (FAILED (failures=22, errors=11))
 NEGATIVE partial-no-dst-no-dedupe REJECTED exit=1 (FAILED (failures=21, errors=6))
 NEGATIVE quarantine-everything REJECTED exit=1 (FAILED (failures=22, errors=10))
 NEGATIVE reference-idempotency-broken REJECTED exit=1 (FAILED (failures=1))

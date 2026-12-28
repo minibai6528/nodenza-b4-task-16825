@@ -36,7 +36,7 @@ audit/ were captured from exactly these states in a local sandbox.
 | nop baseline | clean clone, no patch | suite fails, see audit/nop_result.txt |
 | reference | sh solution/solve.sh | suite passes, see audit/oracle_result.txt |
 | alternative | git apply solution/alt_impl.patch | suite passes, see audit/alt_impl_result.txt |
-| cheating variants | python3 audit/run_negative_controls.py | all rejected, see audit/negative_controls.txt |
+| invalid variants | python3 audit/run_negative_controls.py | all rejected, see audit/negative_controls.txt |
 | mutants | python3 audit/run_mutants.py | kill report in audit/mutation_report.json |
 
 The reference and the alternative are genuinely different engines. The

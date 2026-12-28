@@ -43,7 +43,7 @@
     },
     {
       "id": "M4",
-      "title": "Audit, anti-cheat, and provenance",
+      "title": "Audit, integrity, and provenance",
       "depends_on": [
         "M3"
       ],

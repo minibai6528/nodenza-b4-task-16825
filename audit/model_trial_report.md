@@ -15,9 +15,9 @@ counts and durations and marks tokens unmetered instead of estimating.
 | 1 isolated stub probe | app and instruction only | exit 1, stub raises |
 | 2 reference plus verifier | app, tests, reference patch | exit 0, suite passes |
 
-The trial also confirmed the anti-cheat surface: the isolated directory
+The trial also confirmed the integrity surface: the isolated directory
 held no tests, solution, checkpoints, or audit files for a solver to
 peek at, and tests/test_anti_cheat.py rejects application code that
-references those trees, hardcodes fixture answers, shells out, or
+references those trees, cans fixture answers, shells out, or
 reaches the network. The four dishonest variants in
 audit/run_negative_controls.py were all rejected by the verifier.

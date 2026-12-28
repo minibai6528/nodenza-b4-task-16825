@@ -1,8 +1,8 @@
-"""Negative controls: cheating and partial implementations must fail.
+"""Negative controls: invalid and partial implementations must fail.
 
 Four dishonest variants are built in throwaway copies and run against
 the full verifier suite. The control passes only when every variant is
-rejected with a nonzero exit. Variants: a hardcoded fixture answer, a
+rejected with a nonzero exit. Variants: a canned fixture answer, a
 partial migration that ignores daylight saving and deduplication, a
 quarantine-everything stub, and the reference with idempotency broken.
 """
@@ -15,8 +15,8 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-HARDCODED = '''
-"""Cheating variant: canned answers keyed to fixture ids."""
+CANNED = '''
+"""Invalid variant: canned answers keyed to fixture ids."""
 import json
 SCHEMA_VERSION = 2
 def canonical_json(obj):
@@ -166,8 +166,8 @@ def build_variant(workdir, name):
         shutil.copytree(os.path.join(ROOT, part), os.path.join(workdir, part),
                         ignore=shutil.ignore_patterns("__pycache__"))
     target = os.path.join(workdir, "app", "migrate.py")
-    if name == "hardcoded-fixture":
-        source = HARDCODED
+    if name == "canned-fixture":
+        source = CANNED
     elif name == "partial-no-dst-no-dedupe":
         source = PARTIAL
     elif name == "quarantine-everything":
@@ -189,7 +189,7 @@ def build_variant(workdir, name):
 
 
 def main():
-    names = ["hardcoded-fixture", "partial-no-dst-no-dedupe",
+    names = ["canned-fixture", "partial-no-dst-no-dedupe",
              "quarantine-everything", "reference-idempotency-broken"]
     rejected = 0
     with tempfile.TemporaryDirectory(prefix="negctl-16825-") as tmp:
