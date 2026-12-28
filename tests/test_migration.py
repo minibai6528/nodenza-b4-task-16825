@@ -36,7 +36,7 @@ def leg(**overrides):
 
 
 def trip(trip_id="trip-a", legs=None, **overrides):
-    record = {"trip_id": trip_id, "rider_ref": "rider-0001",
+    record = {"trip_id": trip_id, "shipment_ref": "shipment-0001",
               "legs": legs if legs is not None else [leg()]}
     record.update(overrides)
     return record

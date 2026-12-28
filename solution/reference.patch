@@ -42,7 +42,7 @@
 +   departure, then mode, then origin. Trip totals are exact integer sums.
 +6. Migration is idempotent: a schema v2 record passes through unchanged.
 +7. Batch migration checkpoints after every batch with an input
-+   fingerprint and a hash chain over processed trips, so an interrupted
++   input digest and a hash chain over processed trips, so an interrupted
 +   run resumes to a result identical to an uninterrupted run.
 +8. Reconciliation compares a fresh migration of v1 input against stored
 +   v2 trips and reports matched, missing, extra, and mismatched ids.
@@ -178,11 +178,11 @@
 +    return isinstance(value, int) and not isinstance(value, bool) and -limit <= value <= limit
 +
 +
-+def _quarantined(trip_id, reasons, rider_ref):
++def _quarantined(trip_id, reasons, shipment_ref):
 +    return {
 +        "schema_version": SCHEMA_VERSION,
 +        "trip_id": trip_id,
-+        "rider_ref": rider_ref,
++        "shipment_ref": shipment_ref,
 +        "status": "quarantined",
 +        "reasons": sorted(set(reasons)),
 +        "legs": [],
@@ -262,7 +262,7 @@
 +    if record.get("schema_version") == SCHEMA_VERSION:
 +        return copy.deepcopy(record)
 +    trip_id = record.get("trip_id")
-+    rider_ref = record.get("rider_ref")
++    shipment_ref = record.get("shipment_ref")
 +    reasons = []
 +    if not isinstance(trip_id, str) or not trip_id.strip():
 +        reasons.append("MISSING_TRIP_ID")
@@ -279,7 +279,7 @@
 +        if migrated is not None:
 +            legs.append(migrated)
 +    if reasons:
-+        return _quarantined(trip_id, reasons, rider_ref)
++        return _quarantined(trip_id, reasons, shipment_ref)
 +    seen = set()
 +    unique = []
 +    duplicates = 0
@@ -298,7 +298,7 @@
 +    return {
 +        "schema_version": SCHEMA_VERSION,
 +        "trip_id": trip_id,
-+        "rider_ref": rider_ref,
++        "shipment_ref": shipment_ref,
 +        "status": "migrated",
 +        "reasons": [],
 +        "legs": unique,
@@ -330,10 +330,10 @@
 +    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 +
 +
-+def _write_checkpoint(path, fingerprint, next_index, total, chain, results):
++def _write_checkpoint(path, input_digest, next_index, total, chain, results):
 +    state = {
 +        "schema_version": SCHEMA_VERSION,
-+        "fingerprint": fingerprint,
++        "input_digest": input_digest,
 +        "next_index": next_index,
 +        "total": total,
 +        "hash_chain": chain,
@@ -349,15 +349,15 @@
 -    raise NotImplementedError("migrate_batch is not implemented yet")
 +    if batch_size <= 0:
 +        raise ValueError("batch_size must be positive")
-+    fingerprint = hashlib.sha256(canonical_json(records).encode("utf-8")).hexdigest()
++    input_digest = hashlib.sha256(canonical_json(records).encode("utf-8")).hexdigest()
 +    results = []
 +    chain = GENESIS
 +    start = 0
 +    if checkpoint_path and resume and os.path.exists(checkpoint_path):
 +        with open(checkpoint_path, "r", encoding="utf-8") as handle:
 +            state = json.load(handle)
-+        if state.get("fingerprint") != fingerprint:
-+            raise ValueError("checkpoint fingerprint mismatch")
++        if state.get("input_digest") != input_digest:
++            raise ValueError("checkpoint digest mismatch")
 +        results = state.get("results", [])
 +        chain = state.get("hash_chain", GENESIS)
 +        start = int(state.get("next_index", 0))
@@ -370,9 +370,9 @@
 +            chain = _chain_step(chain, trip)
 +        index += len(batch)
 +        if checkpoint_path:
-+            _write_checkpoint(checkpoint_path, fingerprint, index, len(records), chain, results)
++            _write_checkpoint(checkpoint_path, input_digest, index, len(records), chain, results)
 +    if checkpoint_path and not records:
-+        _write_checkpoint(checkpoint_path, fingerprint, 0, 0, chain, results)
++        _write_checkpoint(checkpoint_path, input_digest, 0, 0, chain, results)
 +    return {"schema_version": SCHEMA_VERSION, "trips": results, "summary": _summary(results)}
  
  
@@ -383,8 +383,8 @@
 +            state = json.load(handle)
 +    except (OSError, ValueError):
 +        return False
-+    fingerprint = hashlib.sha256(canonical_json(records).encode("utf-8")).hexdigest()
-+    if state.get("fingerprint") != fingerprint:
++    input_digest = hashlib.sha256(canonical_json(records).encode("utf-8")).hexdigest()
++    if state.get("input_digest") != input_digest:
 +        return False
 +    results = state.get("results", [])
 +    if state.get("next_index") != len(results) or state.get("total") != len(records):

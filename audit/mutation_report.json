@@ -1,5 +1,5 @@
 {
-  "duration_seconds": 8.6,
+  "duration_seconds": 8.59,
   "kill_rate_percent": 100.0,
   "mutants_killed": 32,
   "mutants_survived": 0,
@@ -102,7 +102,7 @@
     },
     {
       "detail": "FAILED (failures=1)",
-      "name": "checkpoint-fingerprint-ignored",
+      "name": "checkpoint-digest-ignored",
       "status": "killed"
     },
     {

@@ -249,11 +249,11 @@
 +               fare_minor, currency, tuple(sorted(set(flags))))
 +
 +
-+def _blank(trip_id, rider_ref, reasons):
++def _blank(trip_id, shipment_ref, reasons):
 +    return {
 +        "schema_version": SCHEMA_VERSION,
 +        "trip_id": trip_id,
-+        "rider_ref": rider_ref,
++        "shipment_ref": shipment_ref,
 +        "status": "quarantined",
 +        "reasons": sorted(reasons),
 +        "legs": [],
@@ -273,7 +273,7 @@
 +    if record.get("schema_version") == SCHEMA_VERSION:
 +        return json.loads(canonical_json(record))
 +    trip_id = record.get("trip_id")
-+    rider_ref = record.get("rider_ref")
++    shipment_ref = record.get("shipment_ref")
 +    problems = set()
 +    if not isinstance(trip_id, str) or not trip_id.strip():
 +        problems.add("MISSING_TRIP_ID")
@@ -291,7 +291,7 @@
 +        if leg is not None:
 +            converted.append(leg)
 +    if problems:
-+        return _blank(trip_id, rider_ref, problems)
++        return _blank(trip_id, shipment_ref, problems)
 +    by_key = {}
 +    for leg in converted:
 +        by_key.setdefault(leg.dedupe_key(), leg)
@@ -304,7 +304,7 @@
 +    return {
 +        "schema_version": SCHEMA_VERSION,
 +        "trip_id": trip_id,
-+        "rider_ref": rider_ref,
++        "shipment_ref": shipment_ref,
 +        "status": "migrated",
 +        "reasons": [],
 +        "legs": [leg.as_dict() for leg in ordered],
@@ -336,10 +336,10 @@
 +    return hashlib.sha256(material.encode("utf-8")).hexdigest()
 +
 +
-+def _persist(path, fingerprint, next_index, total, chain, results):
++def _persist(path, input_digest, next_index, total, chain, results):
 +    state = {
 +        "schema_version": SCHEMA_VERSION,
-+        "fingerprint": fingerprint,
++        "input_digest": input_digest,
 +        "next_index": next_index,
 +        "total": total,
 +        "hash_chain": chain,
@@ -355,13 +355,13 @@
 -    raise NotImplementedError("migrate_batch is not implemented yet")
 +    if batch_size <= 0:
 +        raise ValueError("batch_size must be positive")
-+    fingerprint = hashlib.sha256(canonical_json(records).encode("utf-8")).hexdigest()
++    input_digest = hashlib.sha256(canonical_json(records).encode("utf-8")).hexdigest()
 +    results, chain, start = [], CHAIN_SEED, 0
 +    if checkpoint_path and resume and os.path.exists(checkpoint_path):
 +        with open(checkpoint_path, "r", encoding="utf-8") as handle:
 +            state = json.load(handle)
-+        if state.get("fingerprint") != fingerprint:
-+            raise ValueError("checkpoint fingerprint mismatch")
++        if state.get("input_digest") != input_digest:
++            raise ValueError("checkpoint digest mismatch")
 +        results = list(state.get("results", []))
 +        chain = state.get("hash_chain", CHAIN_SEED)
 +        start = int(state.get("next_index", 0))
@@ -369,7 +369,7 @@
 +    def walk(index, chain_now):
 +        if index >= len(records):
 +            if checkpoint_path and not records:
-+                _persist(checkpoint_path, fingerprint, 0, 0, chain_now, results)
++                _persist(checkpoint_path, input_digest, 0, 0, chain_now, results)
 +            return chain_now
 +        stop = min(index + batch_size, len(records))
 +        for record in records[index:stop]:
@@ -377,7 +377,7 @@
 +            results.append(trip)
 +            chain_now = _advance(chain_now, trip)
 +        if checkpoint_path:
-+            _persist(checkpoint_path, fingerprint, stop, len(records), chain_now, results)
++            _persist(checkpoint_path, input_digest, stop, len(records), chain_now, results)
 +        return walk(stop, chain_now)
 +
 +    walk(start, chain)
@@ -391,9 +391,9 @@
 +            state = json.load(handle)
 +    except (OSError, ValueError):
 +        return False
-+    fingerprint = hashlib.sha256(canonical_json(records).encode("utf-8")).hexdigest()
++    input_digest = hashlib.sha256(canonical_json(records).encode("utf-8")).hexdigest()
 +    results = state.get("results", [])
-+    if state.get("fingerprint") != fingerprint:
++    if state.get("input_digest") != input_digest:
 +        return False
 +    if state.get("next_index") != len(results) or state.get("total") != len(records):
 +        return False

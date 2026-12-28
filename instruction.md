@@ -9,7 +9,7 @@ docstrings for the public function signatures you must keep.
 
 ## Input shape, schema v1
 
-Each record is a JSON object with `trip_id`, `rider_ref`, and `legs`.
+Each record is a JSON object with `trip_id`, `shipment_ref`, and `legs`.
 Each leg carries `mode`, integer microdegree coordinates in
 `from_lat_e6`, `from_lon_e6`, `to_lat_e6`, `to_lon_e6`, a naive local
 departure wall time in `depart_local` formatted as `YYYY-MM-DD HH:MM`
@@ -69,13 +69,13 @@ with optional seconds, a named `zone`, a decimal fare string in
    the input. Migrating must never mutate the v1 input record either.
 9. `migrate_batch` processes records in batches and, when a checkpoint
    path is given, atomically rewrites the checkpoint after every batch.
-   The checkpoint stores the input fingerprint (SHA-256 of canonical
+   The checkpoint stores the input input digest (SHA-256 of canonical
    JSON), `next_index`, `total`, the results so far, and a hash chain
    that starts from the SHA-256 of the bytes `nodenza-16825-genesis`
    and steps with SHA-256 of chain plus trip id plus status. Resuming
-   with a matching fingerprint skips finished records and returns a
-   result identical to an uninterrupted run. A fingerprint mismatch
-   raises ValueError. `verify_checkpoint` recomputes fingerprint and
+   with a matching input digest skips finished records and returns a
+   result identical to an uninterrupted run. A input digest mismatch
+   raises ValueError. `verify_checkpoint` recomputes input digest and
    chain and returns False on any tampering. A non-positive batch size
    raises ValueError, and empty input yields an empty summary.
 10. `reconcile` migrates the v1 records fresh and compares against

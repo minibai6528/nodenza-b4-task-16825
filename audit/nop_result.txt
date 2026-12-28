@@ -7,7 +7,7 @@ test_no_banned_patterns_in_app_source (tests.test_anti_cheat.AntiCheatTests.test
 test_no_third_party_imports (tests.test_anti_cheat.AntiCheatTests.test_no_third_party_imports) ... ok
 test_bad_batch_size_and_empty_input (tests.test_batch_reconcile.BatchTests.test_bad_batch_size_and_empty_input) ... ERROR
 test_batch_summary_counts (tests.test_batch_reconcile.BatchTests.test_batch_summary_counts) ... ERROR
-test_checkpoint_fingerprint_mismatch_raises (tests.test_batch_reconcile.BatchTests.test_checkpoint_fingerprint_mismatch_raises) ... ERROR
+test_checkpoint_digest_mismatch_raises (tests.test_batch_reconcile.BatchTests.test_checkpoint_digest_mismatch_raises) ... ERROR
 test_checkpoint_hash_chain_matches_contract_formula (tests.test_batch_reconcile.BatchTests.test_checkpoint_hash_chain_matches_contract_formula) ... ERROR
 test_checkpoint_resume_matches_uninterrupted (tests.test_batch_reconcile.BatchTests.test_checkpoint_resume_matches_uninterrupted) ... ERROR
 test_checkpoint_tampering_is_detected (tests.test_batch_reconcile.BatchTests.test_checkpoint_tampering_is_detected) ... ERROR
@@ -44,9 +44,9 @@ test_quarantine_reasons_are_sorted_and_unique (tests.test_migration.TripShapeTes
 ERROR: test_bad_batch_size_and_empty_input (tests.test_batch_reconcile.BatchTests.test_bad_batch_size_and_empty_input)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_batch_reconcile.py", line 105, in test_bad_batch_size_and_empty_input
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_batch_reconcile.py", line 105, in test_bad_batch_size_and_empty_input
     migrate_batch([], batch_size=0)
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 47, in migrate_batch
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 47, in migrate_batch
     raise NotImplementedError("migrate_batch is not implemented yet")
 NotImplementedError: migrate_batch is not implemented yet
 
@@ -54,20 +54,20 @@ NotImplementedError: migrate_batch is not implemented yet
 ERROR: test_batch_summary_counts (tests.test_batch_reconcile.BatchTests.test_batch_summary_counts)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_batch_reconcile.py", line 32, in test_batch_summary_counts
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_batch_reconcile.py", line 32, in test_batch_summary_counts
     result = migrate_batch(records, batch_size=2)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 47, in migrate_batch
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 47, in migrate_batch
     raise NotImplementedError("migrate_batch is not implemented yet")
 NotImplementedError: migrate_batch is not implemented yet
 
 ======================================================================
-ERROR: test_checkpoint_fingerprint_mismatch_raises (tests.test_batch_reconcile.BatchTests.test_checkpoint_fingerprint_mismatch_raises)
+ERROR: test_checkpoint_digest_mismatch_raises (tests.test_batch_reconcile.BatchTests.test_checkpoint_digest_mismatch_raises)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_batch_reconcile.py", line 83, in test_checkpoint_fingerprint_mismatch_raises
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_batch_reconcile.py", line 83, in test_checkpoint_digest_mismatch_raises
     migrate_batch(records, checkpoint_path=ckpt, batch_size=2)
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 47, in migrate_batch
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 47, in migrate_batch
     raise NotImplementedError("migrate_batch is not implemented yet")
 NotImplementedError: migrate_batch is not implemented yet
 
@@ -75,10 +75,10 @@ NotImplementedError: migrate_batch is not implemented yet
 ERROR: test_checkpoint_hash_chain_matches_contract_formula (tests.test_batch_reconcile.BatchTests.test_checkpoint_hash_chain_matches_contract_formula)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_batch_reconcile.py", line 68, in test_checkpoint_hash_chain_matches_contract_formula
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_batch_reconcile.py", line 68, in test_checkpoint_hash_chain_matches_contract_formula
     result = migrate_batch(records, checkpoint_path=ckpt, batch_size=2)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 47, in migrate_batch
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 47, in migrate_batch
     raise NotImplementedError("migrate_batch is not implemented yet")
 NotImplementedError: migrate_batch is not implemented yet
 
@@ -86,10 +86,10 @@ NotImplementedError: migrate_batch is not implemented yet
 ERROR: test_checkpoint_resume_matches_uninterrupted (tests.test_batch_reconcile.BatchTests.test_checkpoint_resume_matches_uninterrupted)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_batch_reconcile.py", line 41, in test_checkpoint_resume_matches_uninterrupted
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_batch_reconcile.py", line 41, in test_checkpoint_resume_matches_uninterrupted
     expected = migrate_batch(copy.deepcopy(records), batch_size=3)
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 47, in migrate_batch
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 47, in migrate_batch
     raise NotImplementedError("migrate_batch is not implemented yet")
 NotImplementedError: migrate_batch is not implemented yet
 
@@ -97,9 +97,9 @@ NotImplementedError: migrate_batch is not implemented yet
 ERROR: test_checkpoint_tampering_is_detected (tests.test_batch_reconcile.BatchTests.test_checkpoint_tampering_is_detected)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_batch_reconcile.py", line 95, in test_checkpoint_tampering_is_detected
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_batch_reconcile.py", line 95, in test_checkpoint_tampering_is_detected
     migrate_batch(records, checkpoint_path=ckpt, batch_size=2)
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 47, in migrate_batch
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 47, in migrate_batch
     raise NotImplementedError("migrate_batch is not implemented yet")
 NotImplementedError: migrate_batch is not implemented yet
 
@@ -107,10 +107,10 @@ NotImplementedError: migrate_batch is not implemented yet
 ERROR: test_seed_data_is_deterministic_and_migrates (tests.test_batch_reconcile.CliAndSeedTests.test_seed_data_is_deterministic_and_migrates)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_batch_reconcile.py", line 179, in test_seed_data_is_deterministic_and_migrates
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_batch_reconcile.py", line 179, in test_seed_data_is_deterministic_and_migrates
     result = migrate_batch(copy.deepcopy(first), batch_size=5)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 47, in migrate_batch
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 47, in migrate_batch
     raise NotImplementedError("migrate_batch is not implemented yet")
 NotImplementedError: migrate_batch is not implemented yet
 
@@ -118,10 +118,10 @@ NotImplementedError: migrate_batch is not implemented yet
 ERROR: test_reconcile_reports_each_bucket (tests.test_batch_reconcile.ReconcileRollbackTests.test_reconcile_reports_each_bucket)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_batch_reconcile.py", line 114, in test_reconcile_reports_each_bucket
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_batch_reconcile.py", line 114, in test_reconcile_reports_each_bucket
     stored = migrate_batch(copy.deepcopy(records))["trips"]
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 47, in migrate_batch
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 47, in migrate_batch
     raise NotImplementedError("migrate_batch is not implemented yet")
 NotImplementedError: migrate_batch is not implemented yet
 
@@ -129,10 +129,10 @@ NotImplementedError: migrate_batch is not implemented yet
 ERROR: test_rollback_manifest_is_sorted_and_checksummed (tests.test_batch_reconcile.ReconcileRollbackTests.test_rollback_manifest_is_sorted_and_checksummed)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_batch_reconcile.py", line 132, in test_rollback_manifest_is_sorted_and_checksummed
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_batch_reconcile.py", line 132, in test_rollback_manifest_is_sorted_and_checksummed
     trips = migrate_batch(sample_records(3))["trips"]
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 47, in migrate_batch
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 47, in migrate_batch
     raise NotImplementedError("migrate_batch is not implemented yet")
 NotImplementedError: migrate_batch is not implemented yet
 
@@ -140,10 +140,10 @@ NotImplementedError: migrate_batch is not implemented yet
 ERROR: test_distance_mismatch_flag_thresholds (tests.test_migration.CoordinateAndDistanceTests.test_distance_mismatch_flag_thresholds)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 77, in test_distance_mismatch_flag_thresholds
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 77, in test_distance_mismatch_flag_thresholds
     bad = migrate_record(trip(legs=[leg(legacy_distance="10 km")]))
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 43, in migrate_record
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 43, in migrate_record
     raise NotImplementedError("migrate_record is not implemented yet")
 NotImplementedError: migrate_record is not implemented yet
 
@@ -151,10 +151,10 @@ NotImplementedError: migrate_record is not implemented yet
 ERROR: test_haversine_antipode_and_symmetry (tests.test_migration.CoordinateAndDistanceTests.test_haversine_antipode_and_symmetry)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 65, in test_haversine_antipode_and_symmetry
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 65, in test_haversine_antipode_and_symmetry
     self.assertEqual(haversine_m(0, 0, 0, 180), 20015114)
                      ^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 31, in haversine_m
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 31, in haversine_m
     raise NotImplementedError("haversine_m is not implemented yet")
 NotImplementedError: haversine_m is not implemented yet
 
@@ -162,10 +162,10 @@ NotImplementedError: haversine_m is not implemented yet
 ERROR: test_haversine_one_degree_on_equator (tests.test_migration.CoordinateAndDistanceTests.test_haversine_one_degree_on_equator)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 59, in test_haversine_one_degree_on_equator
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 59, in test_haversine_one_degree_on_equator
     self.assertEqual(haversine_m(0, 0, 0, 1), 111195)
                      ^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 31, in haversine_m
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 31, in haversine_m
     raise NotImplementedError("haversine_m is not implemented yet")
 NotImplementedError: haversine_m is not implemented yet
 
@@ -173,10 +173,10 @@ NotImplementedError: haversine_m is not implemented yet
 ERROR: test_invalid_coordinates_quarantine (tests.test_migration.CoordinateAndDistanceTests.test_invalid_coordinates_quarantine)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 92, in test_invalid_coordinates_quarantine
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 92, in test_invalid_coordinates_quarantine
     out = migrate_record(trip(legs=[leg(**overrides)]))
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 43, in migrate_record
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 43, in migrate_record
     raise NotImplementedError("migrate_record is not implemented yet")
 NotImplementedError: migrate_record is not implemented yet
 
@@ -184,10 +184,10 @@ NotImplementedError: migrate_record is not implemented yet
 ERROR: test_legacy_distance_parsing (tests.test_migration.CoordinateAndDistanceTests.test_legacy_distance_parsing)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 70, in test_legacy_distance_parsing
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 70, in test_legacy_distance_parsing
     self.assertEqual(parse_legacy_distance("2.5 km"), 2500)
                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 35, in parse_legacy_distance
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 35, in parse_legacy_distance
     raise NotImplementedError("parse_legacy_distance is not implemented yet")
 NotImplementedError: parse_legacy_distance is not implemented yet
 
@@ -195,10 +195,10 @@ NotImplementedError: parse_legacy_distance is not implemented yet
 ERROR: test_microdegrees_become_decimal_degrees (tests.test_migration.CoordinateAndDistanceTests.test_microdegrees_become_decimal_degrees)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 47, in test_microdegrees_become_decimal_degrees
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 47, in test_microdegrees_become_decimal_degrees
     out = migrate_record(trip(legs=[leg(from_lat_e6=41878100,
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 43, in migrate_record
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 43, in migrate_record
     raise NotImplementedError("migrate_record is not implemented yet")
 NotImplementedError: migrate_record is not implemented yet
 
@@ -206,10 +206,10 @@ NotImplementedError: migrate_record is not implemented yet
 ERROR: test_bankers_rounding_to_minor_units (tests.test_migration.FareTests.test_bankers_rounding_to_minor_units)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 150, in test_bankers_rounding_to_minor_units
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 150, in test_bankers_rounding_to_minor_units
     self.assertEqual(fare_to_minor("12.345", "USD"), 1234)
                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 39, in fare_to_minor
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 39, in fare_to_minor
     raise NotImplementedError("fare_to_minor is not implemented yet")
 NotImplementedError: fare_to_minor is not implemented yet
 
@@ -217,10 +217,10 @@ NotImplementedError: fare_to_minor is not implemented yet
 ERROR: test_negative_and_bad_fares_quarantine (tests.test_migration.FareTests.test_negative_and_bad_fares_quarantine)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 163, in test_negative_and_bad_fares_quarantine
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 163, in test_negative_and_bad_fares_quarantine
     neg = migrate_record(trip(legs=[leg(fare_amount="-1.00")]))
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 43, in migrate_record
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 43, in migrate_record
     raise NotImplementedError("migrate_record is not implemented yet")
 NotImplementedError: migrate_record is not implemented yet
 
@@ -228,10 +228,10 @@ NotImplementedError: migrate_record is not implemented yet
 ERROR: test_zero_decimal_currency (tests.test_migration.FareTests.test_zero_decimal_currency)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 156, in test_zero_decimal_currency
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 156, in test_zero_decimal_currency
     self.assertEqual(fare_to_minor("1500.5", "JPY"), 1500)
                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 39, in fare_to_minor
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 39, in fare_to_minor
     raise NotImplementedError("fare_to_minor is not implemented yet")
 NotImplementedError: fare_to_minor is not implemented yet
 
@@ -239,10 +239,10 @@ NotImplementedError: fare_to_minor is not implemented yet
 ERROR: test_fixed_zones (tests.test_migration.TimezoneTests.test_fixed_zones)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 100, in test_fixed_zones
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 100, in test_fixed_zones
     utc, flags = local_to_utc(datetime(2026, 1, 15, 12, 0), "Asia/Shanghai")
                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 27, in local_to_utc
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 27, in local_to_utc
     raise NotImplementedError("local_to_utc is not implemented yet")
 NotImplementedError: local_to_utc is not implemented yet
 
@@ -250,10 +250,10 @@ NotImplementedError: local_to_utc is not implemented yet
 ERROR: test_london_gap_and_fold (tests.test_migration.TimezoneTests.test_london_gap_and_fold)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 130, in test_london_gap_and_fold
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 130, in test_london_gap_and_fold
     gap = migrate_record(trip(legs=[leg(depart_local="2026-03-29 01:30",
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 43, in migrate_record
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 43, in migrate_record
     raise NotImplementedError("migrate_record is not implemented yet")
 NotImplementedError: migrate_record is not implemented yet
 
@@ -261,10 +261,10 @@ NotImplementedError: migrate_record is not implemented yet
 ERROR: test_london_summer_offset (tests.test_migration.TimezoneTests.test_london_summer_offset)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 140, in test_london_summer_offset
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 140, in test_london_summer_offset
     utc, _ = local_to_utc(datetime(2026, 7, 15, 12, 0), "Europe/London")
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 27, in local_to_utc
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 27, in local_to_utc
     raise NotImplementedError("local_to_utc is not implemented yet")
 NotImplementedError: local_to_utc is not implemented yet
 
@@ -272,10 +272,10 @@ NotImplementedError: local_to_utc is not implemented yet
 ERROR: test_seconds_are_preserved (tests.test_migration.TimezoneTests.test_seconds_are_preserved)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 144, in test_seconds_are_preserved
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 144, in test_seconds_are_preserved
     out = migrate_record(trip(legs=[leg(depart_local="2026-06-15 12:00:45")]))
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 43, in migrate_record
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 43, in migrate_record
     raise NotImplementedError("migrate_record is not implemented yet")
 NotImplementedError: migrate_record is not implemented yet
 
@@ -283,10 +283,10 @@ NotImplementedError: migrate_record is not implemented yet
 ERROR: test_us_fall_fold_takes_earlier_occurrence (tests.test_migration.TimezoneTests.test_us_fall_fold_takes_earlier_occurrence)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 124, in test_us_fall_fold_takes_earlier_occurrence
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 124, in test_us_fall_fold_takes_earlier_occurrence
     out = migrate_record(trip(legs=[leg(depart_local="2026-11-01 01:30",
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 43, in migrate_record
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 43, in migrate_record
     raise NotImplementedError("migrate_record is not implemented yet")
 NotImplementedError: migrate_record is not implemented yet
 
@@ -294,10 +294,10 @@ NotImplementedError: migrate_record is not implemented yet
 ERROR: test_us_spring_gap_shifts_forward (tests.test_migration.TimezoneTests.test_us_spring_gap_shifts_forward)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 118, in test_us_spring_gap_shifts_forward
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 118, in test_us_spring_gap_shifts_forward
     out = migrate_record(trip(legs=[leg(depart_local="2026-03-08 02:30",
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 43, in migrate_record
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 43, in migrate_record
     raise NotImplementedError("migrate_record is not implemented yet")
 NotImplementedError: migrate_record is not implemented yet
 
@@ -305,10 +305,10 @@ NotImplementedError: migrate_record is not implemented yet
 ERROR: test_us_standard_and_daylight_offsets (tests.test_migration.TimezoneTests.test_us_standard_and_daylight_offsets)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 107, in test_us_standard_and_daylight_offsets
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 107, in test_us_standard_and_daylight_offsets
     winter, _ = local_to_utc(datetime(2026, 1, 15, 12, 0), "America/New_York")
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 27, in local_to_utc
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 27, in local_to_utc
     raise NotImplementedError("local_to_utc is not implemented yet")
 NotImplementedError: local_to_utc is not implemented yet
 
@@ -316,10 +316,10 @@ NotImplementedError: local_to_utc is not implemented yet
 ERROR: test_dedupe_and_sort_and_totals (tests.test_migration.TripShapeTests.test_dedupe_and_sort_and_totals)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 175, in test_dedupe_and_sort_and_totals
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 175, in test_dedupe_and_sort_and_totals
     out = migrate_record(trip(legs=[late, dict(early), dict(early)]))
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 43, in migrate_record
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 43, in migrate_record
     raise NotImplementedError("migrate_record is not implemented yet")
 NotImplementedError: migrate_record is not implemented yet
 
@@ -327,10 +327,10 @@ NotImplementedError: migrate_record is not implemented yet
 ERROR: test_empty_legs_and_bad_timestamp (tests.test_migration.TripShapeTests.test_empty_legs_and_bad_timestamp)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 210, in test_empty_legs_and_bad_timestamp
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 210, in test_empty_legs_and_bad_timestamp
     self.assertIn("EMPTY_LEGS", migrate_record(trip(legs=[]))["reasons"])
                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 43, in migrate_record
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 43, in migrate_record
     raise NotImplementedError("migrate_record is not implemented yet")
 NotImplementedError: migrate_record is not implemented yet
 
@@ -338,10 +338,10 @@ NotImplementedError: migrate_record is not implemented yet
 ERROR: test_idempotent_v2_passthrough (tests.test_migration.TripShapeTests.test_idempotent_v2_passthrough)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 215, in test_idempotent_v2_passthrough
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 215, in test_idempotent_v2_passthrough
     once = migrate_record(trip())
            ^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 43, in migrate_record
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 43, in migrate_record
     raise NotImplementedError("migrate_record is not implemented yet")
 NotImplementedError: migrate_record is not implemented yet
 
@@ -349,9 +349,9 @@ NotImplementedError: migrate_record is not implemented yet
 ERROR: test_input_record_is_not_mutated (tests.test_migration.TripShapeTests.test_input_record_is_not_mutated)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 225, in test_input_record_is_not_mutated
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 225, in test_input_record_is_not_mutated
     migrate_record(record)
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 43, in migrate_record
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 43, in migrate_record
     raise NotImplementedError("migrate_record is not implemented yet")
 NotImplementedError: migrate_record is not implemented yet
 
@@ -359,10 +359,10 @@ NotImplementedError: migrate_record is not implemented yet
 ERROR: test_mixed_currency_totals_stay_separate (tests.test_migration.TripShapeTests.test_mixed_currency_totals_stay_separate)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 188, in test_mixed_currency_totals_stay_separate
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 188, in test_mixed_currency_totals_stay_separate
     out = migrate_record(trip(legs=legs))
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 43, in migrate_record
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 43, in migrate_record
     raise NotImplementedError("migrate_record is not implemented yet")
 NotImplementedError: migrate_record is not implemented yet
 
@@ -370,10 +370,10 @@ NotImplementedError: migrate_record is not implemented yet
 ERROR: test_mode_normalization_and_unknown_mode (tests.test_migration.TripShapeTests.test_mode_normalization_and_unknown_mode)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 193, in test_mode_normalization_and_unknown_mode
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 193, in test_mode_normalization_and_unknown_mode
     out = migrate_record(trip(legs=[leg(mode=" Rail ")]))
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 43, in migrate_record
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 43, in migrate_record
     raise NotImplementedError("migrate_record is not implemented yet")
 NotImplementedError: migrate_record is not implemented yet
 
@@ -381,10 +381,10 @@ NotImplementedError: migrate_record is not implemented yet
 ERROR: test_quarantine_reasons_are_sorted_and_unique (tests.test_migration.TripShapeTests.test_quarantine_reasons_are_sorted_and_unique)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_migration.py", line 199, in test_quarantine_reasons_are_sorted_and_unique
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_migration.py", line 199, in test_quarantine_reasons_are_sorted_and_unique
     out = migrate_record({"legs": [leg(mode="rocket", zone="Mars/Olympus",
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 43, in migrate_record
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 43, in migrate_record
     raise NotImplementedError("migrate_record is not implemented yet")
 NotImplementedError: migrate_record is not implemented yet
 
@@ -392,20 +392,20 @@ NotImplementedError: migrate_record is not implemented yet
 FAIL: test_cli_round_trip_and_malformed_input (tests.test_batch_reconcile.CliAndSeedTests.test_cli_round_trip_and_malformed_input)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-l7qr_xvt/nop/tests/test_batch_reconcile.py", line 163, in test_cli_round_trip_and_malformed_input
+  File "/tmp/verify-16825-3h6tbutv/nop/tests/test_batch_reconcile.py", line 163, in test_cli_round_trip_and_malformed_input
     self.assertEqual(proc.returncode, 0, proc.stderr)
 AssertionError: 1 != 0 : Traceback (most recent call last):
   File "<frozen runpy>", line 198, in _run_module_as_main
   File "<frozen runpy>", line 88, in _run_code
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 67, in <module>
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 67, in <module>
     raise SystemExit(main())
                      ^^^^^^
-  File "/tmp/verify-16825-l7qr_xvt/nop/app/migrate.py", line 63, in main
+  File "/tmp/verify-16825-3h6tbutv/nop/app/migrate.py", line 63, in main
     raise NotImplementedError("main is not implemented yet")
 NotImplementedError: main is not implemented yet
 
 
 ----------------------------------------------------------------------
-Ran 37 tests in 0.050s
+Ran 37 tests in 0.046s
 
 FAILED (failures=1, errors=32)

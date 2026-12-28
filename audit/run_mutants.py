@@ -52,7 +52,7 @@ MUTANTS = [
      '"reasons": sorted(set(reasons), reverse=True)'),
     ("idempotency-removed", 'if record.get("schema_version") == SCHEMA_VERSION:',
      'if record.get("schema_version") == 999:'),
-    ("checkpoint-fingerprint-ignored", 'if state.get("fingerprint") != fingerprint:',
+    ("checkpoint-digest-ignored", 'if state.get("input_digest") != input_digest:',
      "if False:"),
     ("hash-chain-ignores-status",
      'payload = chain + str(trip.get("trip_id") or "") + str(trip.get("status") or "")',

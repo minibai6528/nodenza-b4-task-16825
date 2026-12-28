@@ -7,7 +7,7 @@ test_no_banned_patterns_in_app_source (tests.test_anti_cheat.AntiCheatTests.test
 test_no_third_party_imports (tests.test_anti_cheat.AntiCheatTests.test_no_third_party_imports) ... ok
 test_bad_batch_size_and_empty_input (tests.test_batch_reconcile.BatchTests.test_bad_batch_size_and_empty_input) ... ok
 test_batch_summary_counts (tests.test_batch_reconcile.BatchTests.test_batch_summary_counts) ... ok
-test_checkpoint_fingerprint_mismatch_raises (tests.test_batch_reconcile.BatchTests.test_checkpoint_fingerprint_mismatch_raises) ... ok
+test_checkpoint_digest_mismatch_raises (tests.test_batch_reconcile.BatchTests.test_checkpoint_digest_mismatch_raises) ... ok
 test_checkpoint_hash_chain_matches_contract_formula (tests.test_batch_reconcile.BatchTests.test_checkpoint_hash_chain_matches_contract_formula) ... ok
 test_checkpoint_resume_matches_uninterrupted (tests.test_batch_reconcile.BatchTests.test_checkpoint_resume_matches_uninterrupted) ... ok
 test_checkpoint_tampering_is_detected (tests.test_batch_reconcile.BatchTests.test_checkpoint_tampering_is_detected) ... ok
@@ -41,6 +41,6 @@ test_mode_normalization_and_unknown_mode (tests.test_migration.TripShapeTests.te
 test_quarantine_reasons_are_sorted_and_unique (tests.test_migration.TripShapeTests.test_quarantine_reasons_are_sorted_and_unique) ... ok
 
 ----------------------------------------------------------------------
-Ran 37 tests in 0.189s
+Ran 37 tests in 0.178s
 
 OK

@@ -28,7 +28,7 @@ Findings:
    the contract, never derived by calling the implementation. The two
    places where a test recomputes a value, the checkpoint hash chain
    and the rollback checksum, restate the contract formulas directly.
-6. Seed data is deterministic and synthetic. A test asserts rider
+6. Seed data is deterministic and synthetic. A test asserts shipment
    references match a sequential label pattern and that no email or
    national-id shaped string appears in generated records.
 7. The isolated model trial in audit/model_trial.py exposed only app

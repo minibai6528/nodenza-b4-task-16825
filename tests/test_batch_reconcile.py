@@ -45,12 +45,12 @@ class BatchTests(unittest.TestCase):
                                     checkpoint_path=ckpt, batch_size=2)
             self.assertEqual(len(partial["trips"]), 4)
             # Simulate a crash after 4 of 10: rewrite the checkpoint so it
-            # describes the full input fingerprint with 4 results stored.
+            # describes the full input digest with 4 results stored.
             import hashlib
             from app.migrate import canonical_json
             with open(ckpt, "r", encoding="utf-8") as handle:
                 state = json.load(handle)
-            state["fingerprint"] = hashlib.sha256(
+            state["input_digest"] = hashlib.sha256(
                 canonical_json(records).encode("utf-8")).hexdigest()
             state["total"] = len(records)
             with open(ckpt, "w", encoding="utf-8") as handle:
@@ -76,7 +76,7 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(state["next_index"], 3)
             self.assertEqual(state["total"], 3)
 
-    def test_checkpoint_fingerprint_mismatch_raises(self):
+    def test_checkpoint_digest_mismatch_raises(self):
         records = sample_records(3)
         with tempfile.TemporaryDirectory() as tmp:
             ckpt = os.path.join(tmp, "ckpt.json")
@@ -187,7 +187,7 @@ class CliAndSeedTests(unittest.TestCase):
         self.assertIsNone(re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+", blob))
         self.assertIsNone(re.search(r"\b\d{3}-\d{2}-\d{4}\b", blob))
         for record in generate(50, seed=16825):
-            self.assertRegex(record["rider_ref"], r"^rider-\d{4}$")
+            self.assertRegex(record["shipment_ref"], r"^shipment-\d{4}$")
 
 
 if __name__ == "__main__":

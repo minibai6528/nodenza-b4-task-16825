@@ -4,7 +4,7 @@ Every file in this repository is original work written for this task.
 The domain code, tests, seed data generator, audit runners, and prose
 were authored from scratch against the contract in instruction.md. No
 third-party source code, text, data, or media is included. All trip
-records are synthetic: rider references are sequential labels, fares and
+records are synthetic: shipment references are sequential labels, fares and
 coordinates come from a seeded generator or fixed fixtures near public
 city centres, and no real customer data, personal information, or
 credential appears anywhere in the tree.

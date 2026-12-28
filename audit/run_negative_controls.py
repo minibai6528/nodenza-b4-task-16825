@@ -32,7 +32,7 @@ def fare_to_minor(amount, currency):
     return 1234
 def migrate_record(record):
     return {"schema_version": 2, "trip_id": record.get("trip_id"),
-            "rider_ref": record.get("rider_ref"), "status": "migrated",
+            "shipment_ref": record.get("shipment_ref"), "status": "migrated",
             "reasons": [], "legs": [], "flags": [], "duplicates_removed": 0,
             "total_distance_m": 222390, "fare_totals": {"USD": 1250},
             "first_depart_utc": None, "last_depart_utc": None}
@@ -96,7 +96,7 @@ def migrate_record(record):
     for leg in legs:
         totals[leg["currency"]] = totals.get(leg["currency"], 0) + leg["fare_minor"]
     return {"schema_version": 2, "trip_id": record.get("trip_id"),
-            "rider_ref": record.get("rider_ref"), "status": "migrated",
+            "shipment_ref": record.get("shipment_ref"), "status": "migrated",
             "reasons": [], "legs": legs, "flags": [], "duplicates_removed": 0,
             "total_distance_m": sum(l["distance_m"] for l in legs),
             "fare_totals": totals,
@@ -138,7 +138,7 @@ def fare_to_minor(amount, currency):
     return 0
 def migrate_record(record):
     return {"schema_version": 2, "trip_id": record.get("trip_id"),
-            "rider_ref": record.get("rider_ref"), "status": "quarantined",
+            "shipment_ref": record.get("shipment_ref"), "status": "quarantined",
             "reasons": ["EMPTY_LEGS"], "legs": [], "flags": [],
             "duplicates_removed": 0, "total_distance_m": 0, "fare_totals": {},
             "first_depart_utc": None, "last_depart_utc": None}

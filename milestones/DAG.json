@@ -39,7 +39,7 @@
         "reconcile and rollback behavior"
       ],
       "checkpoint": "checkpoints/m3",
-      "acceptance": "Resume equals uninterrupted output, fingerprint mismatch raises, tampering is detected, reconciliation buckets and rollback checksum match contract formulas."
+      "acceptance": "Resume equals uninterrupted output, input digest mismatch raises, tampering is detected, reconciliation buckets and rollback checksum match contract formulas."
     },
     {
       "id": "M4",
