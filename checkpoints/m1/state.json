@@ -1,0 +1,7 @@
+{
+  "milestone": "M1",
+  "title": "Contract and fixtures",
+  "status": "complete",
+  "dag": "milestones/DAG.json",
+  "replay_command": "sh audit/verify_all.sh"
+}

@@ -1,0 +1,470 @@
+--- a/app/migrate.py
++++ b/app/migrate.py
+@@ -1,67 +1,439 @@
+-"""Legacy trip store migration, schema v1 to schema v2. Starter stub.
+-
+-The task is to replace every stub below with a working implementation.
+-The full contract lives in instruction.md. In short, each v1 trip holds
+-legs with integer microdegree coordinates, a naive local departure wall
+-time plus a named zone, a decimal fare string plus currency, and an
+-optional legacy distance string. The v2 trip must carry decimal degree
+-coordinates, haversine segment distances in whole metres, UTC departure
+-instants with daylight saving gap and fold handling, integer minor unit
+-fares, deduplicated and sorted legs, exact totals, quarantine reasons
+-for invalid trips, idempotent pass-through of v2 records, checkpointed
+-batch migration with resume, reconciliation, and a rollback manifest.
+-
+-Nothing in this stub is a partial solution. Every public function raises
+-NotImplementedError so the baseline fails the verifier, which is the
+-expected nop behavior for this Harbor task.
++"""Alternative migration engine for the legacy trip store, v1 to v2.
++
++This implementation reaches the same contract through different machinery
++than the reference. Daylight saving is resolved by enumerating candidate
++UTC instants for each possible offset and keeping the candidates whose
++offset is actually in force at that instant, instead of classifying the
++wall clock directly. Money and legacy distances are parsed as exact
++fractions and rounded half to even by the fraction type. Legs travel
++through frozen dataclasses, deduplication uses dict insertion order, and
++batch processing recurses over chunks. The observable output is identical:
++microdegree coordinates become decimal degrees, haversine distance on a
++6371008.8 metre sphere is canonical, fares become integer minor units,
++duplicates collapse, invalid trips quarantine with sorted reasons, v2
++records pass through, checkpoints resume exactly, and reconciliation and
++rollback manifests report sorted ids with a canonical checksum.
+ """
+ 
++import argparse
++import hashlib
++import json
++import math
++import os
++import re
++import sys
++from dataclasses import dataclass, field
++from datetime import date, datetime, timedelta, timezone
++from fractions import Fraction
++
+ SCHEMA_VERSION = 2
++RADIUS = 6371008.8
++MODE_SET = frozenset(["bus", "tram", "walk", "bike", "rail", "ferry"])
++EXPONENT = {"JPY": 0, "CNY": 2, "GBP": 2, "EUR": 2, "USD": 2}
++UNIT_SCALE = {"mi": Fraction(1609344, 1000), "km": Fraction(1000), "m": Fraction(1)}
++DIST_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s*(m|km|mi)\s*$")
++CHAIN_SEED = hashlib.sha256(b"nodenza-16825-genesis").hexdigest()
++
++# zone name: (standard offset, daylight offset or None, family)
++ZONE_TABLE = {
++    "Europe/London": (0, 1, "uk"),
++    "America/New_York": (-5, -4, "us"),
++    "America/Chicago": (-6, -5, "us"),
++    "Asia/Shanghai": (8, None, "fixed"),
++    "UTC": (0, None, "fixed"),
++}
+ 
+ 
+ def canonical_json(obj):
+-    raise NotImplementedError("canonical_json is not implemented yet")
++    return json.dumps(obj, ensure_ascii=True, separators=(",", ":"), sort_keys=True)
++
++
++def _sunday(year, month, which):
++    if which == "last":
++        probe = date(year, month, 28)
++        while probe.month == month:
++            probe += timedelta(days=1)
++        probe -= timedelta(days=1)
++        return probe - timedelta(days=(probe.weekday() + 1) % 7)
++    probe = date(year, month, 1)
++    probe += timedelta(days=(6 - probe.weekday()) % 7)
++    return probe + timedelta(weeks=which - 1)
++
++
++def _dst_utc_interval(zone, year):
++    std_off, dst_off, family = ZONE_TABLE[zone]
++    if family == "us":
++        start_day = _sunday(year, 3, 2)
++        end_day = _sunday(year, 11, 1)
++        start = datetime(start_day.year, 3, start_day.day, 2) - timedelta(hours=std_off)
++        end = datetime(end_day.year, 11, end_day.day, 2) - timedelta(hours=dst_off)
++    else:
++        start_day = _sunday(year, 3, "last")
++        end_day = _sunday(year, 10, "last")
++        start = datetime(start_day.year, 3, start_day.day, 1)
++        end = datetime(end_day.year, 10, end_day.day, 1)
++    return start, end
++
++
++def _offset_in_force(zone, utc_naive):
++    std_off, dst_off, family = ZONE_TABLE[zone]
++    if family == "fixed":
++        return std_off
++    for year in (utc_naive.year - 1, utc_naive.year, utc_naive.year + 1):
++        start, end = _dst_utc_interval(zone, year)
++        if start <= utc_naive < end:
++            return dst_off
++    return std_off
+ 
+ 
+ def local_to_utc(wall, zone):
+-    raise NotImplementedError("local_to_utc is not implemented yet")
++    std_off, dst_off, family = ZONE_TABLE[zone]
++    offsets = [std_off] if family == "fixed" else [dst_off, std_off]
++    valid = []
++    for offset in offsets:
++        candidate = wall - timedelta(hours=offset)
++        if _offset_in_force(zone, candidate) == offset:
++            valid.append(candidate)
++    flags = []
++    if len(valid) == 2:
++        flags.append("DST_FOLD_EARLIER")
++        chosen = min(valid)
++    elif len(valid) == 1:
++        chosen = valid[0]
++    else:
++        flags.append("DST_GAP_SHIFTED")
++        chosen = (wall + timedelta(hours=1)) - timedelta(hours=dst_off)
++    return chosen.replace(tzinfo=timezone.utc), flags
+ 
+ 
+ def haversine_m(lat1, lon1, lat2, lon2):
+-    raise NotImplementedError("haversine_m is not implemented yet")
++    half_dphi = math.radians(lat2 - lat1) / 2
++    half_dlmb = math.radians(lon2 - lon1) / 2
++    term = (math.sin(half_dphi) ** 2
++            + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2))
++            * math.sin(half_dlmb) ** 2)
++    term = max(0.0, min(1.0, term))
++    return round(2 * RADIUS * math.asin(math.sqrt(term)))
+ 
+ 
+ def parse_legacy_distance(text):
+-    raise NotImplementedError("parse_legacy_distance is not implemented yet")
++    if not isinstance(text, str):
++        return None
++    match = DIST_RE.match(text)
++    if match is None:
++        return None
++    return round(Fraction(match.group(1)) * UNIT_SCALE[match.group(2)])
+ 
+ 
+ def fare_to_minor(amount_text, currency):
+-    raise NotImplementedError("fare_to_minor is not implemented yet")
++    return round(Fraction(str(amount_text)) * (10 ** EXPONENT[currency]))
++
++
++@dataclass(frozen=True)
++class Leg:
++    mode: str
++    from_lat: float
++    from_lon: float
++    to_lat: float
++    to_lon: float
++    depart_utc: str
++    distance_m: int
++    fare_minor: int
++    currency: str
++    flags: tuple = field(default_factory=tuple)
++
++    def as_dict(self):
++        return {
++            "mode": self.mode,
++            "from_lat": self.from_lat,
++            "from_lon": self.from_lon,
++            "to_lat": self.to_lat,
++            "to_lon": self.to_lon,
++            "depart_utc": self.depart_utc,
++            "distance_m": self.distance_m,
++            "fare_minor": self.fare_minor,
++            "currency": self.currency,
++            "flags": list(self.flags),
++        }
++
++    def dedupe_key(self):
++        return (self.mode, self.from_lat, self.from_lon, self.to_lat,
++                self.to_lon, self.depart_utc)
++
++
++def _wall(text):
++    if not isinstance(text, str):
++        return None
++    cleaned = text.strip()
++    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
++        try:
++            return datetime.strptime(cleaned, fmt)
++        except ValueError:
++            pass
++    return None
++
++
++def _coord(value, bound):
++    return type(value) is int and -bound <= value <= bound
++
++
++def _convert_leg(raw, problems):
++    if not isinstance(raw, dict):
++        problems.add("INVALID_LEG")
++        return None
++    mode = str(raw.get("mode", "")).strip().lower()
++    if mode not in MODE_SET:
++        problems.add("UNKNOWN_MODE")
++    if not (_coord(raw.get("from_lat_e6"), 90000000)
++            and _coord(raw.get("to_lat_e6"), 90000000)
++            and _coord(raw.get("from_lon_e6"), 180000000)
++            and _coord(raw.get("to_lon_e6"), 180000000)):
++        problems.add("INVALID_COORD")
++    zone = raw.get("zone")
++    if zone not in ZONE_TABLE:
++        problems.add("UNKNOWN_ZONE")
++    wall = _wall(raw.get("depart_local"))
++    if wall is None:
++        problems.add("BAD_TIMESTAMP")
++    currency = str(raw.get("currency", "")).strip().upper()
++    if currency not in EXPONENT:
++        problems.add("UNSUPPORTED_CURRENCY")
++    fare_minor = None
++    try:
++        amount = Fraction(str(raw.get("fare_amount")))
++        if amount < 0:
++            problems.add("NEGATIVE_FARE")
++        elif currency in EXPONENT:
++            fare_minor = round(amount * (10 ** EXPONENT[currency]))
++    except (ValueError, ZeroDivisionError):
++        problems.add("BAD_FARE")
++    if problems:
++        return None
++    from_lat = round(raw["from_lat_e6"] / 1000000, 6)
++    from_lon = round(raw["from_lon_e6"] / 1000000, 6)
++    to_lat = round(raw["to_lat_e6"] / 1000000, 6)
++    to_lon = round(raw["to_lon_e6"] / 1000000, 6)
++    distance_m = haversine_m(from_lat, from_lon, to_lat, to_lon)
++    utc_dt, flags = local_to_utc(wall, zone)
++    legacy_m = parse_legacy_distance(raw.get("legacy_distance"))
++    if legacy_m is not None:
++        diff = abs(legacy_m - distance_m)
++        if diff > 500 and diff > 0.25 * max(distance_m, 1):
++            flags.append("DISTANCE_MISMATCH")
++    return Leg(mode, from_lat, from_lon, to_lat, to_lon,
++               utc_dt.strftime("%Y-%m-%dT%H:%M:%SZ"), distance_m,
++               fare_minor, currency, tuple(sorted(set(flags))))
++
++
++def _blank(trip_id, rider_ref, reasons):
++    return {
++        "schema_version": SCHEMA_VERSION,
++        "trip_id": trip_id,
++        "rider_ref": rider_ref,
++        "status": "quarantined",
++        "reasons": sorted(reasons),
++        "legs": [],
++        "flags": [],
++        "duplicates_removed": 0,
++        "total_distance_m": 0,
++        "fare_totals": {},
++        "first_depart_utc": None,
++        "last_depart_utc": None,
++    }
+ 
+ 
+ def migrate_record(record):
+-    raise NotImplementedError("migrate_record is not implemented yet")
++    if not isinstance(record, dict):
++        return _blank(None, None, {"INVALID_RECORD"})
++    if record.get("schema_version") == SCHEMA_VERSION:
++        return json.loads(canonical_json(record))
++    trip_id = record.get("trip_id")
++    rider_ref = record.get("rider_ref")
++    problems = set()
++    if not isinstance(trip_id, str) or not trip_id.strip():
++        problems.add("MISSING_TRIP_ID")
++        if not isinstance(trip_id, str):
++            trip_id = None
++    raw_legs = record.get("legs")
++    if not isinstance(raw_legs, list) or len(raw_legs) == 0:
++        problems.add("EMPTY_LEGS")
++        raw_legs = []
++    converted = []
++    for raw in raw_legs:
++        leg_problems = set()
++        leg = _convert_leg(raw, leg_problems)
++        problems |= leg_problems
++        if leg is not None:
++            converted.append(leg)
++    if problems:
++        return _blank(trip_id, rider_ref, problems)
++    by_key = {}
++    for leg in converted:
++        by_key.setdefault(leg.dedupe_key(), leg)
++    duplicates = len(converted) - len(by_key)
++    ordered = sorted(by_key.values(),
++                       key=lambda leg: (leg.depart_utc, leg.mode, leg.from_lat, leg.from_lon))
++    totals = {}
++    for leg in ordered:
++        totals[leg.currency] = totals.get(leg.currency, 0) + leg.fare_minor
++    return {
++        "schema_version": SCHEMA_VERSION,
++        "trip_id": trip_id,
++        "rider_ref": rider_ref,
++        "status": "migrated",
++        "reasons": [],
++        "legs": [leg.as_dict() for leg in ordered],
++        "flags": sorted({flag for leg in ordered for flag in leg.flags}),
++        "duplicates_removed": duplicates,
++        "total_distance_m": sum(leg.distance_m for leg in ordered),
++        "fare_totals": {code: totals[code] for code in sorted(totals)},
++        "first_depart_utc": ordered[0].depart_utc,
++        "last_depart_utc": ordered[-1].depart_utc,
++    }
++
++
++def _summarize(trips):
++    flag_counts = {}
++    for trip in trips:
++        for flag in trip.get("flags", []):
++            flag_counts[flag] = flag_counts.get(flag, 0) + 1
++    return {
++        "total": len(trips),
++        "migrated": sum(1 for t in trips if t.get("status") == "migrated"),
++        "quarantined": sum(1 for t in trips if t.get("status") == "quarantined"),
++        "duplicates_removed": sum(t.get("duplicates_removed", 0) for t in trips),
++        "flag_counts": {flag: flag_counts[flag] for flag in sorted(flag_counts)},
++    }
++
++
++def _advance(chain, trip):
++    material = chain + str(trip.get("trip_id") or "") + str(trip.get("status") or "")
++    return hashlib.sha256(material.encode("utf-8")).hexdigest()
++
++
++def _persist(path, fingerprint, next_index, total, chain, results):
++    state = {
++        "schema_version": SCHEMA_VERSION,
++        "fingerprint": fingerprint,
++        "next_index": next_index,
++        "total": total,
++        "hash_chain": chain,
++        "results": results,
++    }
++    staging = path + ".tmp"
++    with open(staging, "w", encoding="utf-8") as handle:
++        json.dump(state, handle, sort_keys=True)
++    os.replace(staging, path)
+ 
+ 
+ def migrate_batch(records, checkpoint_path=None, batch_size=50, resume=True):
+-    raise NotImplementedError("migrate_batch is not implemented yet")
++    if batch_size <= 0:
++        raise ValueError("batch_size must be positive")
++    fingerprint = hashlib.sha256(canonical_json(records).encode("utf-8")).hexdigest()
++    results, chain, start = [], CHAIN_SEED, 0
++    if checkpoint_path and resume and os.path.exists(checkpoint_path):
++        with open(checkpoint_path, "r", encoding="utf-8") as handle:
++            state = json.load(handle)
++        if state.get("fingerprint") != fingerprint:
++            raise ValueError("checkpoint fingerprint mismatch")
++        results = list(state.get("results", []))
++        chain = state.get("hash_chain", CHAIN_SEED)
++        start = int(state.get("next_index", 0))
++
++    def walk(index, chain_now):
++        if index >= len(records):
++            if checkpoint_path and not records:
++                _persist(checkpoint_path, fingerprint, 0, 0, chain_now, results)
++            return chain_now
++        stop = min(index + batch_size, len(records))
++        for record in records[index:stop]:
++            trip = migrate_record(record)
++            results.append(trip)
++            chain_now = _advance(chain_now, trip)
++        if checkpoint_path:
++            _persist(checkpoint_path, fingerprint, stop, len(records), chain_now, results)
++        return walk(stop, chain_now)
++
++    walk(start, chain)
++    return {"schema_version": SCHEMA_VERSION, "trips": results, "summary": _summarize(results)}
+ 
+ 
+ def verify_checkpoint(checkpoint_path, records):
+-    raise NotImplementedError("verify_checkpoint is not implemented yet")
++    try:
++        with open(checkpoint_path, "r", encoding="utf-8") as handle:
++            state = json.load(handle)
++    except (OSError, ValueError):
++        return False
++    fingerprint = hashlib.sha256(canonical_json(records).encode("utf-8")).hexdigest()
++    results = state.get("results", [])
++    if state.get("fingerprint") != fingerprint:
++        return False
++    if state.get("next_index") != len(results) or state.get("total") != len(records):
++        return False
++    chain = CHAIN_SEED
++    for trip in results:
++        chain = _advance(chain, trip)
++    return chain == state.get("hash_chain")
+ 
+ 
+ def reconcile(v1_records, v2_trips):
+-    raise NotImplementedError("reconcile is not implemented yet")
++    expected = {}
++    for record in v1_records:
++        trip = migrate_record(record)
++        if trip.get("status") == "migrated":
++            expected[trip["trip_id"]] = trip
++    stored = {t["trip_id"]: t for t in v2_trips
++              if isinstance(t, dict) and t.get("status") == "migrated" and t.get("trip_id")}
++    both = set(expected) & set(stored)
++    fare_bad = sorted(i for i in both if expected[i]["fare_totals"] != stored[i].get("fare_totals"))
++    dist_bad = sorted(i for i in both
++                      if expected[i]["total_distance_m"] != stored[i].get("total_distance_m"))
++    matched = sorted(both - set(fare_bad) - set(dist_bad))
++    return {
++        "matched": matched,
++        "missing_in_v2": sorted(set(expected) - set(stored)),
++        "extra_in_v2": sorted(set(stored) - set(expected)),
++        "fare_mismatches": fare_bad,
++        "distance_mismatches": dist_bad,
++    }
+ 
+ 
+ def build_rollback(v2_trips):
+-    raise NotImplementedError("build_rollback is not implemented yet")
++    ordered = sorted((t for t in v2_trips if isinstance(t, dict) and t.get("trip_id")),
++                     key=lambda t: t["trip_id"])
++    digest = hashlib.sha256()
++    digest.update(canonical_json(ordered).encode("utf-8"))
++    return {
++        "schema_version": 1,
++        "action": "rollback_to_v1",
++        "trip_ids": [t["trip_id"] for t in ordered],
++        "trip_count": len(ordered),
++        "checksum": digest.hexdigest(),
++    }
+ 
+ 
+ def main(argv=None):
+-    raise NotImplementedError("main is not implemented yet")
++    parser = argparse.ArgumentParser(description="Migrate a legacy trip store from v1 to v2.")
++    parser.add_argument("input")
++    parser.add_argument("output")
++    parser.add_argument("--checkpoint", default=None)
++    parser.add_argument("--batch-size", type=int, default=50)
++    args = parser.parse_args(argv)
++    try:
++        with open(args.input, "r", encoding="utf-8") as handle:
++            records = json.load(handle)
++    except (OSError, ValueError) as exc:
++        print("error: cannot read input JSON: " + str(exc), file=sys.stderr)
++        return 2
++    if not isinstance(records, list):
++        print("error: input must be a JSON list of v1 records", file=sys.stderr)
++        return 2
++    result = migrate_batch(records, checkpoint_path=args.checkpoint, batch_size=args.batch_size)
++    with open(args.output, "w", encoding="utf-8") as handle:
++        json.dump(result, handle, indent=2, sort_keys=True)
++        handle.write("\n")
++    return 0
+ 
+ 
+ if __name__ == "__main__":
+-    raise SystemExit(main())
++    sys.exit(main())

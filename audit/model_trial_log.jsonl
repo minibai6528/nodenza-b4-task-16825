@@ -1,0 +1,2 @@
+{"duration_seconds": 0.035, "event": "isolated stub probe", "exit_code": 1, "exposed": ["app/", "instruction.md"], "hidden": ["tests/", "solution/", "checkpoints/", "audit/"], "observed": "NotImplementedError: migrate_record is not implemented yet", "step": 1, "tokens": "not metered in sandbox", "ts": "2026-12-28T17:39:36Z"}
+{"duration_seconds": 0.262, "event": "reference applied, verifier run", "exit_code": 0, "observed": "OK", "patch_exit_code": 0, "step": 2, "tokens": "not metered in sandbox", "ts": "2026-12-28T17:39:36Z"}

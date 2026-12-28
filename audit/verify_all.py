@@ -1,0 +1,165 @@
+"""Full local verification driver behind audit/verify_all.sh.
+
+Every phase runs for real in throwaway copies or against the audit
+runners, captures its output into audit/, and records a trace event
+with a measured duration. The driver exits nonzero when any expectation
+breaks: nop must fail, reference and alternative must pass, negative
+controls must all be rejected, mutation kill rate must reach 85
+percent, milestones must replay, the model trial must behave, the
+compliance scan must be clean, and SHA256SUMS must verify.
+"""
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+AUDIT = os.path.join(ROOT, "audit")
+TRACE = []
+
+
+def stamp():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def record(milestone, event, started, ok):
+    TRACE.append({
+        "ts": stamp(), "milestone": milestone, "event": event,
+        "duration_seconds": round(time.time() - started, 3),
+        "steps": 1, "tokens": "not metered in sandbox",
+        "status": "pass" if ok else "fail",
+    })
+    print("%s %s (%.2fs)" % ("PASS" if ok else "FAIL", event, time.time() - started))
+    return ok
+
+
+def run(cmd, cwd=ROOT):
+    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=600)
+    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+
+def suite_in_state(tmp, name, patch_name):
+    workdir = os.path.join(tmp, name)
+    os.makedirs(workdir)
+    for part in ("app", "tests"):
+        shutil.copytree(os.path.join(ROOT, part), os.path.join(workdir, part),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    if patch_name:
+        code, out = run(["git", "apply",
+                         os.path.join(ROOT, "solution", patch_name)], cwd=workdir)
+        if code != 0:
+            return code, "patch apply failed\n" + out
+    return run([sys.executable, "-m", "unittest", "discover",
+                "-s", "tests", "-t", ".", "-v"], cwd=workdir)
+
+
+def capture(filename, label, code, output):
+    text = "%s\nexit_code: %d\ncommand: python3 -m unittest discover -s tests -t . -v\n\n%s" % (
+        label, code, output)
+    with open(os.path.join(AUDIT, filename), "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+def main():
+    all_ok = True
+    with tempfile.TemporaryDirectory(prefix="verify-16825-") as tmp:
+        started = time.time()
+        code, out = suite_in_state(tmp, "nop", None)
+        capture("nop_result.txt", "nop baseline, starter stub, suite must fail", code, out)
+        all_ok &= record("M2", "nop baseline fails the verifier", started, code != 0)
+
+        started = time.time()
+        code, out = suite_in_state(tmp, "reference", "reference.patch")
+        capture("oracle_result.txt", "reference patch applied, suite must pass", code, out)
+        all_ok &= record("M2", "reference passes the verifier", started, code == 0)
+
+        started = time.time()
+        code, out = suite_in_state(tmp, "alt", "alt_impl.patch")
+        capture("alt_impl_result.txt", "alternative patch applied, suite must pass", code, out)
+        all_ok &= record("M2", "alternative passes the verifier", started, code == 0)
+
+    started = time.time()
+    code, out = run([sys.executable, os.path.join(AUDIT, "run_negative_controls.py")])
+    with open(os.path.join(AUDIT, "negative_controls.txt"), "w", encoding="utf-8") as handle:
+        handle.write("negative controls, every cheating variant must be rejected\n"
+                     "exit_code: %d\n\n%s" % (code, out))
+    print(out, end="")
+    all_ok &= record("M4", "negative controls rejected", started, code == 0)
+
+    started = time.time()
+    code, out = run([sys.executable, os.path.join(AUDIT, "run_mutants.py")])
+    print(out, end="")
+    all_ok &= record("M4", "mutation testing kill rate at or above 85 percent",
+                     started, code == 0)
+
+    started = time.time()
+    code, out = run([sys.executable, os.path.join(AUDIT, "replay_milestones.py")])
+    print(out, end="")
+    all_ok &= record("M3", "milestone checkpoints replay", started, code == 0)
+
+    started = time.time()
+    code, out = run([sys.executable, os.path.join(AUDIT, "model_trial.py")])
+    print(out, end="")
+    all_ok &= record("M4", "isolated model trial", started, code == 0)
+
+    trace_path = os.path.join(ROOT, "milestones", "trace.jsonl")
+    with open(trace_path, "w", encoding="utf-8") as handle:
+        for event in TRACE:
+            handle.write(json.dumps(event, sort_keys=True) + "\n")
+
+    started = time.time()
+    code, out = run([sys.executable, os.path.join(AUDIT, "compliance_scan.py")])
+    print(out, end="")
+    all_ok &= record("M4", "SPDX and compliance scan", started, code == 0)
+    with open(trace_path, "w", encoding="utf-8") as handle:
+        for event in TRACE:
+            handle.write(json.dumps(event, sort_keys=True) + "\n")
+
+    started = time.time()
+    entries = write_sums()
+    code, out = run(["sha256sum", "-c", "audit/SHA256SUMS"])
+    ok_lines = sum(1 for line in out.splitlines() if line.endswith(": OK"))
+    print("sha256sum verified %d/%d files" % (ok_lines, len(entries)))
+    all_ok &= record("M4", "SHA256SUMS verification", started,
+                     code == 0 and ok_lines == len(entries))
+    with open(trace_path, "w", encoding="utf-8") as handle:
+        for event in TRACE:
+            handle.write(json.dumps(event, sort_keys=True) + "\n")
+    # The trace rewrite above changes one hashed file, so refresh the
+    # sums and verify once more without touching the trace again.
+    entries = write_sums()
+    code, out = run(["sha256sum", "-c", "audit/SHA256SUMS"])
+    ok_lines = sum(1 for line in out.splitlines() if line.endswith(": OK"))
+    print("sha256sum re-verified %d/%d files after trace finalization"
+          % (ok_lines, len(entries)))
+    if code != 0 or ok_lines != len(entries):
+        all_ok = False
+    print("verify_all: " + ("PASS" if all_ok else "FAIL"))
+    return 0 if all_ok else 1
+
+
+def write_sums():
+    entries = []
+    for base, dirs, names in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if d not in (".git", "__pycache__")]
+        for name in sorted(names):
+            path = os.path.join(base, name)
+            rel = os.path.relpath(path, ROOT)
+            if rel == os.path.join("audit", "SHA256SUMS"):
+                continue
+            digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
+            entries.append("%s  %s" % (digest, rel.replace(os.sep, "/")))
+    entries.sort(key=lambda line: line.split("  ", 1)[1])
+    with open(os.path.join(AUDIT, "SHA256SUMS"), "w", encoding="utf-8") as handle:
+        handle.write("\n".join(entries) + "\n")
+    return entries
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,7 @@
+{
+  "milestone": "M3",
+  "title": "Batch safety and reconciliation",
+  "status": "complete",
+  "dag": "milestones/DAG.json",
+  "replay_command": "sh audit/verify_all.sh"
+}

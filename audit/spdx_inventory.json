@@ -1,0 +1,43 @@
+{
+  "components": [
+    {
+      "name": "Python standard library",
+      "role": "runtime and unittest verifier",
+      "spdx": "PSF-2.0",
+      "version": "3.12"
+    },
+    {
+      "name": "python base image",
+      "role": "container base only",
+      "spdx": "PSF-2.0 with Debian package licenses",
+      "version": "3.12-slim"
+    },
+    {
+      "name": "nodenza-b4-task-16825",
+      "role": "task, solutions, tests, audit",
+      "spdx": "MIT",
+      "version": "1.0"
+    }
+  ],
+  "copyleft_components": [],
+  "copyleft_count": 0,
+  "imports_observed": [
+    "app",
+    "ast",
+    "copy",
+    "datetime",
+    "hashlib",
+    "json",
+    "os",
+    "random",
+    "re",
+    "shutil",
+    "subprocess",
+    "sys",
+    "tempfile",
+    "tests",
+    "time",
+    "unittest"
+  ],
+  "third_party_dependencies": []
+}

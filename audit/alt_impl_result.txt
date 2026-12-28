@@ -1,0 +1,46 @@
+alternative patch applied, suite must pass
+exit_code: 0
+command: python3 -m unittest discover -s tests -t . -v
+
+test_migrate_module_exposes_contract (tests.test_anti_cheat.AntiCheatTests.test_migrate_module_exposes_contract) ... ok
+test_no_banned_patterns_in_app_source (tests.test_anti_cheat.AntiCheatTests.test_no_banned_patterns_in_app_source) ... ok
+test_no_third_party_imports (tests.test_anti_cheat.AntiCheatTests.test_no_third_party_imports) ... ok
+test_bad_batch_size_and_empty_input (tests.test_batch_reconcile.BatchTests.test_bad_batch_size_and_empty_input) ... ok
+test_batch_summary_counts (tests.test_batch_reconcile.BatchTests.test_batch_summary_counts) ... ok
+test_checkpoint_fingerprint_mismatch_raises (tests.test_batch_reconcile.BatchTests.test_checkpoint_fingerprint_mismatch_raises) ... ok
+test_checkpoint_hash_chain_matches_contract_formula (tests.test_batch_reconcile.BatchTests.test_checkpoint_hash_chain_matches_contract_formula) ... ok
+test_checkpoint_resume_matches_uninterrupted (tests.test_batch_reconcile.BatchTests.test_checkpoint_resume_matches_uninterrupted) ... ok
+test_checkpoint_tampering_is_detected (tests.test_batch_reconcile.BatchTests.test_checkpoint_tampering_is_detected) ... ok
+test_cli_round_trip_and_malformed_input (tests.test_batch_reconcile.CliAndSeedTests.test_cli_round_trip_and_malformed_input) ... ok
+test_seed_data_has_no_personal_data_shapes (tests.test_batch_reconcile.CliAndSeedTests.test_seed_data_has_no_personal_data_shapes) ... ok
+test_seed_data_is_deterministic_and_migrates (tests.test_batch_reconcile.CliAndSeedTests.test_seed_data_is_deterministic_and_migrates) ... ok
+test_reconcile_reports_each_bucket (tests.test_batch_reconcile.ReconcileRollbackTests.test_reconcile_reports_each_bucket) ... ok
+test_rollback_manifest_is_sorted_and_checksummed (tests.test_batch_reconcile.ReconcileRollbackTests.test_rollback_manifest_is_sorted_and_checksummed) ... ok
+test_distance_mismatch_flag_thresholds (tests.test_migration.CoordinateAndDistanceTests.test_distance_mismatch_flag_thresholds) ... ok
+test_haversine_antipode_and_symmetry (tests.test_migration.CoordinateAndDistanceTests.test_haversine_antipode_and_symmetry) ... ok
+test_haversine_one_degree_on_equator (tests.test_migration.CoordinateAndDistanceTests.test_haversine_one_degree_on_equator) ... ok
+test_invalid_coordinates_quarantine (tests.test_migration.CoordinateAndDistanceTests.test_invalid_coordinates_quarantine) ... ok
+test_legacy_distance_parsing (tests.test_migration.CoordinateAndDistanceTests.test_legacy_distance_parsing) ... ok
+test_microdegrees_become_decimal_degrees (tests.test_migration.CoordinateAndDistanceTests.test_microdegrees_become_decimal_degrees) ... ok
+test_bankers_rounding_to_minor_units (tests.test_migration.FareTests.test_bankers_rounding_to_minor_units) ... ok
+test_negative_and_bad_fares_quarantine (tests.test_migration.FareTests.test_negative_and_bad_fares_quarantine) ... ok
+test_zero_decimal_currency (tests.test_migration.FareTests.test_zero_decimal_currency) ... ok
+test_fixed_zones (tests.test_migration.TimezoneTests.test_fixed_zones) ... ok
+test_london_gap_and_fold (tests.test_migration.TimezoneTests.test_london_gap_and_fold) ... ok
+test_london_summer_offset (tests.test_migration.TimezoneTests.test_london_summer_offset) ... ok
+test_seconds_are_preserved (tests.test_migration.TimezoneTests.test_seconds_are_preserved) ... ok
+test_us_fall_fold_takes_earlier_occurrence (tests.test_migration.TimezoneTests.test_us_fall_fold_takes_earlier_occurrence) ... ok
+test_us_spring_gap_shifts_forward (tests.test_migration.TimezoneTests.test_us_spring_gap_shifts_forward) ... ok
+test_us_standard_and_daylight_offsets (tests.test_migration.TimezoneTests.test_us_standard_and_daylight_offsets) ... ok
+test_dedupe_and_sort_and_totals (tests.test_migration.TripShapeTests.test_dedupe_and_sort_and_totals) ... ok
+test_empty_legs_and_bad_timestamp (tests.test_migration.TripShapeTests.test_empty_legs_and_bad_timestamp) ... ok
+test_idempotent_v2_passthrough (tests.test_migration.TripShapeTests.test_idempotent_v2_passthrough) ... ok
+test_input_record_is_not_mutated (tests.test_migration.TripShapeTests.test_input_record_is_not_mutated) ... ok
+test_mixed_currency_totals_stay_separate (tests.test_migration.TripShapeTests.test_mixed_currency_totals_stay_separate) ... ok
+test_mode_normalization_and_unknown_mode (tests.test_migration.TripShapeTests.test_mode_normalization_and_unknown_mode) ... ok
+test_quarantine_reasons_are_sorted_and_unique (tests.test_migration.TripShapeTests.test_quarantine_reasons_are_sorted_and_unique) ... ok
+
+----------------------------------------------------------------------
+Ran 37 tests in 0.181s
+
+OK

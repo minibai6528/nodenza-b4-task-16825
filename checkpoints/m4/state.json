@@ -1,0 +1,7 @@
+{
+  "milestone": "M4",
+  "title": "Audit, anti-cheat, and provenance",
+  "status": "complete",
+  "dag": "milestones/DAG.json",
+  "replay_command": "sh audit/verify_all.sh"
+}

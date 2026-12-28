@@ -1,0 +1,169 @@
+{
+  "duration_seconds": 8.76,
+  "kill_rate_percent": 100.0,
+  "mutants_killed": 32,
+  "mutants_survived": 0,
+  "mutants_total": 32,
+  "results": [
+    {
+      "detail": "FAILED (failures=3)",
+      "name": "earth-radius-swapped",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "haversine-truncates",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=2)",
+      "name": "fare-rounds-half-up",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "jpy-exponent-two",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=2)",
+      "name": "negative-fare-allowed",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "latitude-bound-widened",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "longitude-bound-widened",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=2)",
+      "name": "dst-gap-not-shifted",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=2)",
+      "name": "dst-fold-takes-later",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=2)",
+      "name": "us-dst-starts-first-sunday",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "uk-dst-starts-first-sunday",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "chicago-standard-offset-off",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "shanghai-offset-off",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "dedupe-disabled",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "legs-sorted-descending",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "fare-total-overwrites",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "distance-total-first-leg",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "reasons-sorted-descending",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "idempotency-removed",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "checkpoint-fingerprint-ignored",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "hash-chain-ignores-status",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "reconcile-missing-extra-swapped",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "rollback-checksum-reversed",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "mile-factor-rounded",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "mismatch-metre-threshold-raised",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "mismatch-percent-threshold-raised",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "tram-mode-dropped",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=2, errors=1)",
+      "name": "currency-not-uppercased",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "depart-seconds-zeroed",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "verify-checkpoint-always-true",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=1)",
+      "name": "cli-malformed-exits-zero",
+      "status": "killed"
+    },
+    {
+      "detail": "FAILED (failures=2)",
+      "name": "summary-migrated-counts-quarantined",
+      "status": "killed"
+    }
+  ]
+}

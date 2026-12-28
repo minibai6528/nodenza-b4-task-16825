@@ -1,0 +1,16 @@
+services:
+  solve:
+    build: .
+    working_dir: /workspace
+    network_mode: none
+    volumes:
+      - ./app:/workspace/app
+    command: ["sleep", "infinity"]
+  verify:
+    build: .
+    working_dir: /workspace
+    network_mode: none
+    volumes:
+      - ./app:/workspace/app:ro
+      - ./tests:/workspace/tests:ro
+    command: ["python3", "-m", "unittest", "discover", "-s", "tests", "-t", "."]

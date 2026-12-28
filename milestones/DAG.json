@@ -1,0 +1,61 @@
+{
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Contract and fixtures",
+      "depends_on": [],
+      "deliverables": [
+        "instruction.md",
+        "app/migrate.py stub",
+        "app/seed_data.py",
+        "tests/test_migration.py"
+      ],
+      "checkpoint": "checkpoints/m1",
+      "acceptance": "Fixture values for coordinates, haversine, DST gap and fold, and fare rounding are pinned in tests before any implementation exists."
+    },
+    {
+      "id": "M2",
+      "title": "Reference and alternative engines",
+      "depends_on": [
+        "M1"
+      ],
+      "deliverables": [
+        "solution/reference.patch",
+        "solution/alt_impl.patch",
+        "solution/solve.sh"
+      ],
+      "checkpoint": "checkpoints/m2",
+      "acceptance": "Nop fails the suite and both patches pass all 37 tests."
+    },
+    {
+      "id": "M3",
+      "title": "Batch safety and reconciliation",
+      "depends_on": [
+        "M2"
+      ],
+      "deliverables": [
+        "tests/test_batch_reconcile.py",
+        "checkpoint resume behavior",
+        "reconcile and rollback behavior"
+      ],
+      "checkpoint": "checkpoints/m3",
+      "acceptance": "Resume equals uninterrupted output, fingerprint mismatch raises, tampering is detected, reconciliation buckets and rollback checksum match contract formulas."
+    },
+    {
+      "id": "M4",
+      "title": "Audit, anti-cheat, and provenance",
+      "depends_on": [
+        "M3"
+      ],
+      "deliverables": [
+        "audit/run_mutants.py",
+        "audit/run_negative_controls.py",
+        "tests/test_anti_cheat.py",
+        "LICENSE_AND_PROVENANCE.md",
+        "audit/verify_all.sh"
+      ],
+      "checkpoint": "checkpoints/m4",
+      "acceptance": "At least 24 mutants run with kill rate at or above 85 percent, four negative controls are rejected, SPDX inventory shows zero copyleft, and SHA256SUMS verifies."
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+name: nodenza-b4-task-16825
+title: Migrate the legacy trip store from schema v1 to schema v2
+category: B4 large-scale migration and upgrade
+domain: maps and travel
+difficulty: expert
+version: "1.0"
+description: >-
+  Implement a deterministic, idempotent, checkpointed migration of a
+  legacy trip store, covering microdegree coordinates, haversine
+  distance reconciliation, daylight saving gap and fold handling in
+  five named zones, minor unit fare conversion with per-currency
+  exponents, quarantine semantics, dual-write reconciliation, and a
+  verifiable rollback manifest.
+entrypoint: app/migrate.py
+instruction: instruction.md
+environment:
+  dockerfile: Dockerfile
+  compose: docker-compose.yml
+  network: none
+  python: "3.12"
+verification:
+  command: python3 -m unittest discover -s tests -t .
+  nop_must_fail: true
+  reference_patch: solution/reference.patch
+  alt_impl_patch: solution/alt_impl.patch
+milestones: milestones/DAG.json
+license: MIT
