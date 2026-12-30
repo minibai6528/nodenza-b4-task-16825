@@ -22,7 +22,9 @@ print("host evidence: " + summary)
 sys.exit(1 if problems else 0)
 PY
 python3 audit/run_negative_controls.py | tail -1
-python3 audit/compliance_scan.py | tail -1
+tmp_out=$(mktemp -d)
+python3 audit/compliance_scan.py --out-dir "$tmp_out" | tail -1
+rm -rf "$tmp_out"
 sha256sum -c audit/SHA256SUMS >/dev/null
 echo "SHA256SUMS verified"
 echo "checkpoint m4 verify: PASS"

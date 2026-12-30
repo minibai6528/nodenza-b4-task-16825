@@ -100,10 +100,9 @@ to a solver process.
     docker compose up -d db cache api
 
 The host verified this stack on a real Docker engine: NOP failed
-26 plus 1, oracle and alternative passed 61/61 at that time, with
-direct Postgres and Redis inspection recorded in
-audit/live_compose_proof.txt. The suite has since gained one live
-parity bucket test, for 62 tests in total.
+27 plus 1, oracle and alternative passed 62/62 including the live
+parity bucket and rollback order tests, with direct Postgres and
+Redis inspection recorded in audit/live_compose_proof.txt.
 
 ## Data and licensing
 

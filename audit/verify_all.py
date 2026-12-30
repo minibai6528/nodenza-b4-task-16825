@@ -242,17 +242,17 @@ def evidence_integrity():
     for name in edited:
         if name not in report:
             problems.append("trial report missing edited file " + name)
-    for needle in ("FAILED (failures=26, errors=1)", "Ran 61 tests",
+    for needle in ("FAILED (failures=27, errors=1)", "Ran 62 tests",
                    "partitions_target|16", "target_rows|25",
                    "leg_rows|46", "quarantine_rows|1",
-                   "total_commands_processed:504"):
+                   "total_commands_processed:276"):
         if needle not in proof:
             problems.append("live compose proof missing " + needle)
     if proof.count("OK") < 2:
         problems.append("live compose proof lacks oracle and alt passes")
     summary = ("host evidence consistent: 4 blind turns, %d input and "
                "%d output metered tokens, %d byte model diff over %d "
-               "files, live proof NOP 26+1 fail and oracle/alt 61/61"
+               "files, live proof NOP 27+1 fail and oracle/alt 62/62"
                % (total_in, total_out, os.path.getsize(diff_path),
                   len(diff_files)))
     return problems, summary

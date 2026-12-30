@@ -1,11 +1,11 @@
-# Live Multi-Container Docker Compose Verification Proof (#16825 V2)
+# Live Multi-Container Docker Compose Verification Proof (#16825 V2.1)
 
 Verified on host Docker engine with real containers (`postgres:16.4-alpine`, `redis:7.2-alpine`, live HTTP API service, and `verify` test container over internal bridge network `migration-net`).
 
 - Static AST Reachability from `app/migrate.py`: 17/17 reachable, 0 orphans.
 - Exact Duplicate Code/SQL Files: 0.
 - Pinned Drivers Installed in Dockerfile: `pg8000==1.31.2` (BSD-3-Clause), `redis==5.2.1` (MIT).
-- Patch Divergence (`reference.patch` vs `alt_impl.patch`): SequenceMatcher ratio = 0.037.
+- Patch Divergence (`reference.patch` vs `alt_impl.patch`): SequenceMatcher ratio = 0.034.
 - Solve Container Isolation Check (no `/workspace/tests`, `/workspace/solution`, `/workspace/audit`): True.
 
 ## Mode 1: NOP (Untouched Starter against Live PG + Redis + HTTP)
@@ -19,23 +19,23 @@ Traceback (most recent call last):
 AssertionError: 'NEGATIVE_FARE' not found in ['MISSING_TRIP_ID', 'UNKNOWN_MODE', 'UNKNOWN_ZONE', 'UNSUPPORTED_CURRENCY']
 
 ----------------------------------------------------------------------
-Ran 61 tests in 2.398s
+Ran 62 tests in 2.497s
 
-FAILED (failures=26, errors=1)
+FAILED (failures=27, errors=1)
 
 ## Mode 2: Oracle Reference Solution (against Live PG + Redis + HTTP)
 - exit_code: 0
 - tail:
-iner v2live16825oracle-db-1 Waiting 
+ner v2live16825oracle-db-1 Waiting 
  Container v2live16825oracle-cache-1 Waiting 
- Container v2live16825oracle-db-1 Healthy 
- Container v2live16825oracle-api-1 Healthy 
  Container v2live16825oracle-cache-1 Healthy 
- Container v2live16825oracle-verify-run-b0606a4e6e60 Creating 
- Container v2live16825oracle-verify-run-b0606a4e6e60 Created 
-.............................................................
+ Container v2live16825oracle-api-1 Healthy 
+ Container v2live16825oracle-db-1 Healthy 
+ Container v2live16825oracle-verify-run-fd13e247cc0b Creating 
+ Container v2live16825oracle-verify-run-fd13e247cc0b Created 
+..............................................................
 ----------------------------------------------------------------------
-Ran 61 tests in 2.495s
+Ran 62 tests in 2.614s
 
 OK
 
@@ -52,7 +52,7 @@ quarantine_rows|1
 ### Direct Live Redis 7.2 Inspection (`redis-cli DBSIZE && INFO stats`)
 ```
 30
-total_commands_processed:504
+total_commands_processed:276
 keyspace_hits:5
 keyspace_misses:1
 ```
@@ -60,16 +60,16 @@ keyspace_misses:1
 ## Mode 3: Independent Alternative Implementation (against Live PG + Redis + HTTP)
 - exit_code: 0
 - tail:
-db-1 Waiting 
- Container v2live16825alt-cache-1 Waiting 
+ache-1 Waiting 
  Container v2live16825alt-api-1 Waiting 
+ Container v2live16825alt-db-1 Waiting 
  Container v2live16825alt-api-1 Healthy 
- Container v2live16825alt-cache-1 Healthy 
  Container v2live16825alt-db-1 Healthy 
- Container v2live16825alt-verify-run-5868a68df610 Creating 
- Container v2live16825alt-verify-run-5868a68df610 Created 
-.............................................................
+ Container v2live16825alt-cache-1 Healthy 
+ Container v2live16825alt-verify-run-621fd75a308b Creating 
+ Container v2live16825alt-verify-run-621fd75a308b Created 
+..............................................................
 ----------------------------------------------------------------------
-Ran 61 tests in 2.414s
+Ran 62 tests in 2.776s
 
 OK

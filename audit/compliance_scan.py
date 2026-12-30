@@ -32,7 +32,7 @@ def iter_files():
             yield os.path.join(base, name)
 
 
-def main():
+def main(argv=None):
     problems = []
     imports = set()
     scanned = 0
@@ -115,7 +115,12 @@ def main():
         "copyleft_count": 0,
         "imports_observed": sorted(imports),
     }
-    with open(os.path.join(ROOT, "audit", "spdx_inventory.json"), "w",
+    argv = list(sys.argv[1:] if argv is None else argv)
+    out_dir = os.path.join(ROOT, "audit")
+    if "--out-dir" in argv:
+        out_dir = argv[argv.index("--out-dir") + 1]
+        os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, "spdx_inventory.json"), "w",
               encoding="utf-8") as handle:
         json.dump(inventory, handle, indent=2, sort_keys=True)
         handle.write("\n")
@@ -133,7 +138,7 @@ def main():
     else:
         lines.append("compliance scan: PASS")
     output = "\n".join(lines) + "\n"
-    with open(os.path.join(ROOT, "audit", "compliance_scan.txt"), "w",
+    with open(os.path.join(out_dir, "compliance_scan.txt"), "w",
               encoding="utf-8") as handle:
         handle.write(output)
     print(output, end="")

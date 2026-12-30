@@ -50,9 +50,9 @@ Findings:
    audit/model_trial_diff.patch cross-check each other in
    audit/verify_all.py, which also fails if a fake trial script
    reappears. audit/live_compose_proof.txt records the host live
-   stack: NOP failed 26 plus 1, oracle and alternative 61/61,
+   stack: NOP failed 27 plus 1, oracle and alternative 62/62,
    16 partitions, 25 target, 46 leg, and 1 quarantine rows, and
-   504 real Redis commands.
+   276 real Redis commands.
 8. The container manifest check in audit/verify_all.py verifies
    pinned base images and drivers, Postgres, Redis, api, solve, and
    verify services with healthchecks on the internal network, the
