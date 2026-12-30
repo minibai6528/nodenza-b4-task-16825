@@ -17,6 +17,7 @@ test_seed_data_is_deterministic_and_migrates (tests.test_batch_reconcile.CliAndS
 test_reconcile_reports_each_bucket (tests.test_batch_reconcile.ReconcileRollbackTests.test_reconcile_reports_each_bucket) ... ok
 test_rollback_manifest_is_sorted_and_checksummed (tests.test_batch_reconcile.ReconcileRollbackTests.test_rollback_manifest_is_sorted_and_checksummed) ... ok
 test_hash_partitions_exist_in_postgres (tests.test_live_integration.LiveIntegrationTests.test_hash_partitions_exist_in_postgres) ... skipped 'live infra not configured'
+test_http_parity_buckets_and_rollback_order (tests.test_live_integration.LiveIntegrationTests.test_http_parity_buckets_and_rollback_order) ... skipped 'live infra not configured'
 test_http_service_end_to_end (tests.test_live_integration.LiveIntegrationTests.test_http_service_end_to_end) ... skipped 'live infra not configured'
 test_quarantine_row_and_idempotent_rerun (tests.test_live_integration.LiveIntegrationTests.test_quarantine_row_and_idempotent_rerun) ... skipped 'live infra not configured'
 test_redis_cache_and_geo_index_are_live (tests.test_live_integration.LiveIntegrationTests.test_redis_cache_and_geo_index_are_live) ... skipped 'live infra not configured'
@@ -65,6 +66,6 @@ test_health_transitions_and_unknown_routes (tests.test_platform_modules.ServiceT
 test_transition_schedule_covers_daylight_zones (tests.test_platform_modules.ServiceTests.test_transition_schedule_covers_daylight_zones) ... ok
 
 ----------------------------------------------------------------------
-Ran 61 tests in 0.306s
+Ran 62 tests in 0.310s
 
-OK (skipped=5)
+OK (skipped=6)

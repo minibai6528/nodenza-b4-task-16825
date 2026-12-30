@@ -8,9 +8,6 @@ legs a trip has: duplicate legs from client retries collapse to the
 first occurrence, and surviving legs sort by departure so dispatch
 sees a stable itinerary.
 
-A leg identity is its mode, both endpoints, and its UTC departure.
-Two legs that share endpoints but leave at different times, or use
-different modes, are distinct services and must both survive.
 """
 
 from .config import DEFAULT_CONFIG

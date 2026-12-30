@@ -1,5 +1,5 @@
 {
-  "duration_seconds": 19.4,
+  "duration_seconds": 20.33,
   "kill_rate": 1.0,
   "kill_rate_percent": 100.0,
   "mutants_killed": 36,
@@ -7,217 +7,217 @@
   "mutants_total": 36,
   "results": [
     {
-      "detail": "FAILED (failures=3, skipped=5)",
+      "detail": "FAILED (failures=3, skipped=6)",
       "file": "road_graph.py",
       "name": "earth-radius-swapped",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "road_graph.py",
       "name": "haversine-truncates",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "road_graph.py",
       "name": "mile-factor-rounded",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "road_graph.py",
       "name": "mismatch-metre-threshold-raised",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=2, skipped=5)",
+      "detail": "FAILED (failures=2, skipped=6)",
       "file": "road_graph.py",
       "name": "mismatch-ratio-threshold-raised",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "geo_grid_index.py",
       "name": "latitude-bound-widened",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "geo_grid_index.py",
       "name": "boolean-coordinate-accepted",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "geo_grid_index.py",
       "name": "coordinate-precision-truncated",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=2, skipped=5)",
+      "detail": "FAILED (failures=2, skipped=6)",
       "file": "zone_rules.py",
       "name": "dst-gap-not-shifted",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=2, skipped=5)",
+      "detail": "FAILED (failures=2, skipped=6)",
       "file": "zone_rules.py",
       "name": "dst-fold-takes-later",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=2, skipped=5)",
+      "detail": "FAILED (failures=2, skipped=6)",
       "file": "zone_rules.py",
       "name": "us-dst-starts-first-sunday",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "zone_rules.py",
       "name": "uk-dst-starts-first-sunday",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "zone_rules.py",
       "name": "chicago-standard-offset-off",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "zone_rules.py",
       "name": "shanghai-offset-off",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "zone_rules.py",
       "name": "depart-seconds-zeroed",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=2, skipped=5)",
+      "detail": "FAILED (failures=2, skipped=6)",
       "file": "fare_ledger.py",
       "name": "fare-rounds-half-up",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "fare_ledger.py",
       "name": "jpy-exponent-two",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=2, skipped=5)",
+      "detail": "FAILED (failures=2, skipped=6)",
       "file": "fare_ledger.py",
       "name": "negative-fare-allowed",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "fare_ledger.py",
       "name": "fare-total-overwrites",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=2, errors=1, skipped=5)",
+      "detail": "FAILED (failures=2, errors=1, skipped=6)",
       "file": "fare_ledger.py",
       "name": "currency-not-uppercased",
       "status": "killed"
     },
     {
-      "detail": "FAILED (errors=1, skipped=5)",
+      "detail": "FAILED (errors=1, skipped=6)",
       "file": "trip_state_machine.py",
       "name": "mode-not-stripped",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "trip_state_machine.py",
       "name": "reasons-sorted-descending",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "trip_state_machine.py",
       "name": "flags-not-deduplicated",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "trip_state_machine.py",
       "name": "distance-total-first-leg",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=2, skipped=5)",
+      "detail": "FAILED (failures=2, skipped=6)",
       "file": "trip_state_machine.py",
       "name": "summary-migrated-counts-quarantined",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "dual_write_router.py",
       "name": "dedupe-disabled",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "dual_write_router.py",
       "name": "legs-sorted-descending",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "serialization.py",
       "name": "hash-chain-ignores-status",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "serialization.py",
       "name": "rollback-checksum-unsorted",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "backfill_pipeline.py",
       "name": "checkpoint-digest-ignored",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=2, skipped=5)",
+      "detail": "FAILED (failures=2, skipped=6)",
       "file": "backfill_pipeline.py",
       "name": "verify-checkpoint-always-true",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "parity_checker.py",
       "name": "reconcile-missing-extra-swapped",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "migrate.py",
       "name": "idempotency-removed",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "geo_grid_index.py",
       "name": "longitude-bound-widened",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "migrate.py",
       "name": "tram-mode-dropped",
       "status": "killed"
     },
     {
-      "detail": "FAILED (failures=1, skipped=5)",
+      "detail": "FAILED (failures=1, skipped=6)",
       "file": "migrate.py",
       "name": "cli-malformed-exits-zero",
       "status": "killed"

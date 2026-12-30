@@ -44,12 +44,15 @@ from .cache_client import CacheClient
 from .config import DEFAULT_CONFIG, config_from_mapping
 from .dual_write_router import DualWriteRouter, prepare_legs
 from .fare_ledger import check_fare, fare_to_minor, normalize_currency
-from .geo_grid_index import e6_to_degrees, valid_lat_e6, valid_lon_e6
+from .geo_grid_index import (
+    GeoGridIndex, e6_to_degrees, valid_lat_e6, valid_lon_e6)
 from .legacy_repo import LegacyTripRepo
 from .parity_checker import build_rollback as _build_rollback
 from .parity_checker import compare as _compare
 from .parity_checker import parity_holds
-from .road_graph import distance_mismatch, haversine_m, parse_legacy_distance
+from .road_graph import (
+    RoadEdge, RoadGraph, RoadNode, distance_mismatch, haversine_m,
+    parse_legacy_distance)
 from .serialization import canonical_json
 from .sql_store import SqlStore
 from .target_repo import TargetTripRepo
@@ -187,20 +190,45 @@ def _open_repos():
 
 
 def seed_db(count=24):
-    """Write deterministic seed records into the legacy store."""
-    store, cache, legacy, _target = _open_repos()
+    """Write deterministic seed records into the legacy store.
+
+    The station network is also loaded into the road graph and geo
+    grid index and checked for connectivity, so a seed run proves
+    the spatial modules agree with the seeded stations before any
+    migration traffic relies on them for dispatch lookups.
+    """
+    store, cache, legacy, target = _open_repos()
     try:
         records = seed_data.generate(count=count)
         stored = legacy.put_many(records)
         stations = seed_data.generate_stations()
         routes = seed_data.generate_routes()
+        graph = RoadGraph()
+        index = GeoGridIndex()
+        for station in stations:
+            graph.add_node(RoadNode(station["node_id"], station["lat"],
+                                    station["lon"]))
+            index.add(station["node_id"], station["lat"], station["lon"])
+        for route in routes:
+            graph.add_edge(RoadEdge(route["from_id"], route["to_id"],
+                                    route["mode"], 1000))
+        components = graph.components()
+        reachable = graph.reachable(stations[0]["node_id"]) if stations \
+            else []
+        nearby = index.nearby_ids(stations[0]["lat"],
+                                  stations[0]["lon"]) if stations else []
         return {"seeded": stored, "legacy_trips": len(legacy),
                 "stations": len(stations), "routes": len(routes),
+                "graph_components": len(components),
+                "reachable_stations": len(reachable),
+                "indexed_stations": len(index),
+                "nearby_stations": len(nearby),
                 "postgres": "live" if store.is_live else "memory",
                 "redis": "live" if cache.is_live else "memory"}
     finally:
+        target.close()
+        cache.close()
         legacy.close()
-
 
 def migrate_db(batch_size=None):
     """Migrate every legacy record into the target store and cache.
@@ -217,11 +245,9 @@ def migrate_db(batch_size=None):
         records = legacy.scan()
         result = migrate_batch(records, batch_size=config.batch_size)
         router = DualWriteRouter(legacy, target, config=config)
+        # Dual write upserts already populate the Redis cache and
+        # geo index through the target repository.
         receipts = router.write_batch(list(zip(records, result["trips"])))
-        for trip in result["trips"]:
-            if trip.get("status") == "migrated":
-                cache.cache_trip(
-                    trip, ttl_seconds=config.cache_ttl_seconds)
         report = _compare(
             [migrate_record(record) for record in records],
             target.snapshot())
@@ -237,6 +263,8 @@ def migrate_db(batch_size=None):
         })
         return summary
     finally:
+        target.close()
+        cache.close()
         legacy.close()
 
 
@@ -254,6 +282,8 @@ def health():
             "target_trips": len(target),
         }
     finally:
+        target.close()
+        cache.close()
         legacy.close()
 
 
@@ -261,7 +291,8 @@ def serve(host="0.0.0.0", port=8080):
     """Run the HTTP API backed by the environment repositories."""
     _store, _cache, legacy, target = _open_repos()
     service = http_service.TripService(
-        migrate_record, migrate_batch, legacy, target)
+        migrate_record, migrate_batch, legacy, target,
+        reconcile_fn=reconcile, rollback_fn=build_rollback)
     return http_service.serve(host, port, service)
 
 

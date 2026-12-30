@@ -1,8 +1,17 @@
 diff --git a/app/backfill_pipeline.py b/app/backfill_pipeline.py
-index 0f8adec..e69b8d0 100644
+index ab6795e..e7d9e83 100644
 --- a/app/backfill_pipeline.py
 +++ b/app/backfill_pipeline.py
-@@ -40,8 +40,10 @@ class BackfillPipeline:
+@@ -12,7 +12,7 @@ what makes a multi-hour backfill safe to restart during cutover.
+ import json
+ import os
+ 
+-from .serialization import GENESIS, chain_step, input_digest
++from .serialization import GENESIS, chain_over, chain_step, input_digest
+ from .trip_state_machine import summarize_trips
+ 
+ 
+@@ -37,8 +37,10 @@ class BackfillPipeline:
              "hash_chain": chain,
              "results": results,
          }
@@ -14,7 +23,7 @@ index 0f8adec..e69b8d0 100644
          return state
  
      def read_checkpoint(self, path):
-@@ -61,6 +63,8 @@ class BackfillPipeline:
+@@ -58,6 +60,8 @@ class BackfillPipeline:
          start = 0
          state = self.read_checkpoint(checkpoint_path) if resume else None
          if state is not None:
@@ -23,20 +32,31 @@ index 0f8adec..e69b8d0 100644
              results = state.get("results", [])
              chain = state.get("hash_chain", GENESIS)
              start = int(state.get("next_index", 0))
-@@ -91,7 +95,7 @@ class BackfillPipeline:
+@@ -88,5 +92,18 @@ class BackfillPipeline:
              return False
          if state is None:
              return False
 -        return True
 +        return verify_checkpoint_state(state, records)
  
- 
- def verify_checkpoint_state(state, records):
++
++def verify_checkpoint_state(state, records):
++    """Structural checkpoint check shared by tooling and audits."""
++    if not isinstance(state, dict):
++        return False
++    if state.get("input_digest") != input_digest(records):
++        return False
++    results = state.get("results", [])
++    if state.get("next_index") != len(results):
++        return False
++    if state.get("total") != len(records):
++        return False
++    return chain_over(results) == state.get("hash_chain")
 diff --git a/app/dual_write_router.py b/app/dual_write_router.py
-index bd65d07..714e209 100644
+index 9162fab..6220e46 100644
 --- a/app/dual_write_router.py
 +++ b/app/dual_write_router.py
-@@ -19,7 +19,7 @@ from .trip_state_machine import TripStateMachine
+@@ -16,7 +16,7 @@ from .trip_state_machine import TripStateMachine
  
  def leg_key(leg):
      """Identity key used to collapse duplicate legs."""
@@ -45,7 +65,7 @@ index bd65d07..714e209 100644
  
  
  def dedupe_legs(legs):
-@@ -42,7 +42,7 @@ def dedupe_legs(legs):
+@@ -39,7 +39,7 @@ def dedupe_legs(legs):
  
  def sort_legs(legs):
      """Order legs for the itinerary view of a trip."""
@@ -55,10 +75,10 @@ index bd65d07..714e209 100644
  
  def prepare_legs(legs):
 diff --git a/app/fare_ledger.py b/app/fare_ledger.py
-index 3cc949c..53faabe 100644
+index 7b86b96..9b34164 100644
 --- a/app/fare_ledger.py
 +++ b/app/fare_ledger.py
-@@ -12,10 +12,9 @@ totals, which keeps trip payload construction in the state machine
+@@ -11,10 +11,9 @@ totals, which keeps trip payload construction in the state machine
  free of money arithmetic.
  """
  
@@ -71,7 +91,7 @@ index 3cc949c..53faabe 100644
  
  
  def normalize_currency(code):
-@@ -47,8 +46,8 @@ def parse_amount(amount_text):
+@@ -46,8 +45,8 @@ def parse_amount(amount_text):
  def fare_to_minor(amount_text, currency):
      """Convert a major unit fare string to integer minor units."""
      exponent = CURRENCY_EXPONENTS[normalize_currency(currency)]
@@ -82,7 +102,7 @@ index 3cc949c..53faabe 100644
  
  
  def check_fare(amount_text, currency):
-@@ -61,6 +60,8 @@ def check_fare(amount_text, currency):
+@@ -60,6 +59,8 @@ def check_fare(amount_text, currency):
      if amount is None:
          reasons.append("BAD_FARE")
          return None, reasons
@@ -91,7 +111,7 @@ index 3cc949c..53faabe 100644
      if reasons:
          return None, reasons
      return fare_to_minor(amount_text, code), reasons
-@@ -76,7 +77,7 @@ class FareLedger:
+@@ -75,7 +76,7 @@ class FareLedger:
      def add(self, currency, fare_minor):
          """Record one leg fare under its normalized currency."""
          code = normalize_currency(currency)
@@ -134,7 +154,7 @@ index ca5daf4..0b3cc6b 100644
  
  def degrees_to_e6(degrees):
 diff --git a/app/migrate.py b/app/migrate.py
-index 4956506..572b29a 100644
+index 4815d18..2328553 100644
 --- a/app/migrate.py
 +++ b/app/migrate.py
 @@ -1,5 +1,8 @@
@@ -146,7 +166,7 @@ index 4956506..572b29a 100644
  This module is the public entry point and the orchestrator. Record
  rules live in the domain modules: geo_grid_index validates and
  converts coordinates, road_graph recomputes segment distance and
-@@ -127,7 +130,7 @@ def migrate_record(record):
+@@ -130,7 +133,7 @@ def migrate_record(record):
      if not isinstance(record, dict):
          return quarantine_payload(None, ["INVALID_RECORD"], None)
      if record.get("schema_version") == SCHEMA_VERSION:
@@ -155,7 +175,7 @@ index 4956506..572b29a 100644
      trip_id = record.get("trip_id")
      shipment_ref = record.get("shipment_ref")
      reasons = []
-@@ -146,7 +149,7 @@ def migrate_record(record):
+@@ -149,7 +152,7 @@ def migrate_record(record):
          if migrated is not None:
              legs.append(migrated)
      if reasons:
@@ -249,10 +269,10 @@ index 05bae73..cb404ae 100644
  
  def sorted_trips(trips):
 diff --git a/app/trip_state_machine.py b/app/trip_state_machine.py
-index 4f74794..9972274 100644
+index fe392c8..984632e 100644
 --- a/app/trip_state_machine.py
 +++ b/app/trip_state_machine.py
-@@ -69,7 +69,7 @@ class TripStateMachine:
+@@ -68,7 +68,7 @@ class TripStateMachine:
  
  def normalize_mode(mode):
      """Normalized transport mode string from a legacy leg."""
@@ -261,7 +281,7 @@ index 4f74794..9972274 100644
  
  
  def known_mode(mode):
-@@ -84,8 +84,8 @@ def quarantine_payload(trip_id, reasons, shipment_ref, legs=None):
+@@ -83,8 +83,8 @@ def quarantine_payload(trip_id, reasons, shipment_ref, legs=None):
          "trip_id": trip_id,
          "shipment_ref": shipment_ref,
          "status": "quarantined",
@@ -272,7 +292,7 @@ index 4f74794..9972274 100644
          "flags": [],
          "duplicates_removed": 0,
          "total_distance_m": 0,
-@@ -107,9 +107,9 @@ def migrated_payload(trip_id, shipment_ref, legs, duplicates_removed):
+@@ -106,9 +106,9 @@ def migrated_payload(trip_id, shipment_ref, legs, duplicates_removed):
          "status": "migrated",
          "reasons": [],
          "legs": legs,
@@ -285,10 +305,10 @@ index 4f74794..9972274 100644
          "first_depart_utc": legs[0]["depart_utc"] if legs else None,
          "last_depart_utc": legs[-1]["depart_utc"] if legs else None,
 diff --git a/app/zone_rules.py b/app/zone_rules.py
-index f6c5f77..ff5cccc 100644
+index 64ee51f..bbfd3f9 100644
 --- a/app/zone_rules.py
 +++ b/app/zone_rules.py
-@@ -101,8 +101,27 @@ def daylight_offset(zone):
+@@ -98,8 +98,27 @@ def daylight_offset(zone):
  
  def local_to_utc(wall, zone):
      """Convert a naive local wall datetime to (aware UTC, flags)."""

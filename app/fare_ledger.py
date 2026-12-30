@@ -2,8 +2,7 @@
 
 Schema v1 stores fares as decimal strings in major units with a
 currency code in any letter case. Schema v2 stores integer minor
-units. Exponents differ per currency: JPY has no minor unit, the
-other supported currencies use two decimal places. Totals stay
+units, scaled by the exponent table for the currency. Totals stay
 separate per currency because summing across currencies without a
 rate snapshot would invent money.
 

@@ -223,6 +223,78 @@ class LiveIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("live-http-1", payload["trip_ids"])
 
+    def test_http_parity_buckets_and_rollback_order(self):
+        # Manufacture one trip present only in legacy (missing in v2)
+        # and one present only in target (extra in v2), then check
+        # the live HTTP parity buckets point the right way and the
+        # rollback manifest ids come back sorted. Rows are removed
+        # again so later parity checks see a clean store.
+        missing_record = {
+            "trip_id": "live-missing-1",
+            "shipment_ref": "shipment-live-missing",
+            "legs": [{
+                "mode": "bus",
+                "from_lat_e6": 40712800, "from_lon_e6": -74006000,
+                "to_lat_e6": 40812800, "to_lon_e6": -74006000,
+                "depart_local": "2026-06-01 09:00",
+                "zone": "America/New_York",
+                "fare_amount": "2.75", "currency": "USD",
+            }],
+        }
+        extra_trip = {
+            "schema_version": 2, "trip_id": "live-extra-1",
+            "shipment_ref": "shipment-live-extra", "status": "migrated",
+            "legs": [], "reasons": [], "flags": [],
+            "total_distance_m": 0, "fare_totals": {},
+            "first_depart_utc": None, "last_depart_utc": None,
+            "duplicates_removed": 0,
+        }
+        conn = pg_connect()
+        try:
+            cursor = conn.cursor()
+            cursor.execute(
+                "INSERT INTO legacy_trips (trip_id, shipment_ref, payload) "
+                "VALUES (%s, %s, %s::jsonb) "
+                "ON CONFLICT (trip_id) DO UPDATE SET "
+                "payload = EXCLUDED.payload",
+                ("live-missing-1", "shipment-live-missing",
+                 json.dumps(missing_record)))
+            cursor.execute(
+                "INSERT INTO target_trips (trip_id, shipment_ref, status, "
+                "payload) VALUES (%s, %s, %s, %s::jsonb) "
+                "ON CONFLICT (trip_id) DO UPDATE SET "
+                "payload = EXCLUDED.payload",
+                ("live-extra-1", "shipment-live-extra", "migrated",
+                 json.dumps(extra_trip)))
+            cursor.close()
+            conn.commit()
+            status, payload, _headers = http("GET", "/v1/parity")
+            self.assertEqual(status, 200)
+            self.assertIn("live-missing-1", payload["missing_in_v2"])
+            self.assertNotIn("live-missing-1", payload["extra_in_v2"])
+            self.assertIn("live-extra-1", payload["extra_in_v2"])
+            self.assertNotIn("live-extra-1", payload["missing_in_v2"])
+            self.assertFalse(payload["parity_holds"])
+            status, payload, _headers = http("GET", "/v1/rollback")
+            self.assertEqual(status, 200)
+            self.assertEqual(payload["trip_ids"],
+                             sorted(payload["trip_ids"]))
+            self.assertIn("live-extra-1", payload["trip_ids"])
+            self.assertEqual(payload["trip_count"],
+                             len(payload["trip_ids"]))
+        finally:
+            cursor = conn.cursor()
+            cursor.execute(
+                "DELETE FROM legacy_trips WHERE trip_id = %s",
+                ("live-missing-1",))
+            cursor.execute(
+                "DELETE FROM target_trips WHERE trip_id = %s",
+                ("live-extra-1",))
+            cursor.close()
+            conn.commit()
+            conn.close()
+            redis_connect().delete("trip:v2:live-extra-1")
+
 
 if __name__ == "__main__":
     unittest.main()

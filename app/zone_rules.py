@@ -6,13 +6,10 @@ are implemented directly instead of reading host tzdata so migration
 output is byte identical on every machine, including the offline
 container where tzdata may be absent or stale.
 
-United States zones spring forward on the second Sunday of March at
-02:00 local and fall back on the first Sunday of November at 02:00
-local daylight time. London springs forward on the last Sunday of
-March at 01:00 local and falls back on the last Sunday of October.
-A wall time inside the spring gap does not exist; a wall time inside
-the fall fold exists twice. Both cases carry flags in schema v2 so
-downstream dispatch can see that the instant was adjusted.
+Transition days follow the civil rules for each zone family. A wall
+time inside a spring gap does not exist; a wall time inside a fall
+fold exists twice. Both cases carry flags in schema v2 so downstream
+dispatch can see that the instant was adjusted.
 """
 
 from datetime import date, datetime, timedelta, timezone

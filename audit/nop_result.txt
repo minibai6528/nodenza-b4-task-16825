@@ -17,6 +17,7 @@ test_seed_data_is_deterministic_and_migrates (tests.test_batch_reconcile.CliAndS
 test_reconcile_reports_each_bucket (tests.test_batch_reconcile.ReconcileRollbackTests.test_reconcile_reports_each_bucket) ... FAIL
 test_rollback_manifest_is_sorted_and_checksummed (tests.test_batch_reconcile.ReconcileRollbackTests.test_rollback_manifest_is_sorted_and_checksummed) ... FAIL
 test_hash_partitions_exist_in_postgres (tests.test_live_integration.LiveIntegrationTests.test_hash_partitions_exist_in_postgres) ... skipped 'live infra not configured'
+test_http_parity_buckets_and_rollback_order (tests.test_live_integration.LiveIntegrationTests.test_http_parity_buckets_and_rollback_order) ... skipped 'live infra not configured'
 test_http_service_end_to_end (tests.test_live_integration.LiveIntegrationTests.test_http_service_end_to_end) ... skipped 'live infra not configured'
 test_quarantine_row_and_idempotent_rerun (tests.test_live_integration.LiveIntegrationTests.test_quarantine_row_and_idempotent_rerun) ... skipped 'live infra not configured'
 test_redis_cache_and_geo_index_are_live (tests.test_live_integration.LiveIntegrationTests.test_redis_cache_and_geo_index_are_live) ... skipped 'live infra not configured'
@@ -68,7 +69,7 @@ test_transition_schedule_covers_daylight_zones (tests.test_platform_modules.Serv
 ERROR: test_mode_normalization_and_unknown_mode (tests.test_migration.TripShapeTests.test_mode_normalization_and_unknown_mode)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 211, in test_mode_normalization_and_unknown_mode
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 211, in test_mode_normalization_and_unknown_mode
     self.assertEqual(out["legs"][0]["mode"], "rail")
                      ~~~~~~~~~~~^^^
 IndexError: list index out of range
@@ -77,7 +78,7 @@ IndexError: list index out of range
 FAIL: test_checkpoint_digest_mismatch_raises (tests.test_batch_reconcile.BatchTests.test_checkpoint_digest_mismatch_raises)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_batch_reconcile.py", line 86, in test_checkpoint_digest_mismatch_raises
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_batch_reconcile.py", line 86, in test_checkpoint_digest_mismatch_raises
     with self.assertRaises(ValueError):
 AssertionError: ValueError not raised
 
@@ -85,7 +86,7 @@ AssertionError: ValueError not raised
 FAIL: test_checkpoint_hash_chain_matches_contract_formula (tests.test_batch_reconcile.BatchTests.test_checkpoint_hash_chain_matches_contract_formula)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_batch_reconcile.py", line 75, in test_checkpoint_hash_chain_matches_contract_formula
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_batch_reconcile.py", line 75, in test_checkpoint_hash_chain_matches_contract_formula
     self.assertEqual(state["hash_chain"], chain)
 AssertionError: '72ecb9ba07649dd17345b4703e81d76ce68c2e3ea809ded7871d8d67ebc46d92' != '628a86dd31cb4894cfc604f3b822af223ce7baaeea80d3757793109882d77735'
 - 72ecb9ba07649dd17345b4703e81d76ce68c2e3ea809ded7871d8d67ebc46d92
@@ -96,7 +97,7 @@ AssertionError: '72ecb9ba07649dd17345b4703e81d76ce68c2e3ea809ded7871d8d67ebc46d9
 FAIL: test_checkpoint_tampering_is_detected (tests.test_batch_reconcile.BatchTests.test_checkpoint_tampering_is_detected)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_batch_reconcile.py", line 101, in test_checkpoint_tampering_is_detected
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_batch_reconcile.py", line 101, in test_checkpoint_tampering_is_detected
     self.assertFalse(verify_checkpoint(ckpt, records))
 AssertionError: True is not false
 
@@ -104,7 +105,7 @@ AssertionError: True is not false
 FAIL: test_seed_data_is_deterministic_and_migrates (tests.test_batch_reconcile.CliAndSeedTests.test_seed_data_is_deterministic_and_migrates)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_batch_reconcile.py", line 182, in test_seed_data_is_deterministic_and_migrates
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_batch_reconcile.py", line 182, in test_seed_data_is_deterministic_and_migrates
     self.assertEqual(result["summary"]["flag_counts"].get("DST_GAP_SHIFTED"), 1)
 AssertionError: None != 1
 
@@ -112,7 +113,7 @@ AssertionError: None != 1
 FAIL: test_reconcile_reports_each_bucket (tests.test_batch_reconcile.ReconcileRollbackTests.test_reconcile_reports_each_bucket)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_batch_reconcile.py", line 126, in test_reconcile_reports_each_bucket
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_batch_reconcile.py", line 126, in test_reconcile_reports_each_bucket
     self.assertEqual(report["missing_in_v2"], ["trip-03"])
 AssertionError: Lists differ: ['trip-ghost'] != ['trip-03']
 
@@ -127,7 +128,7 @@ First differing element 0:
 FAIL: test_rollback_manifest_is_sorted_and_checksummed (tests.test_batch_reconcile.ReconcileRollbackTests.test_rollback_manifest_is_sorted_and_checksummed)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_batch_reconcile.py", line 136, in test_rollback_manifest_is_sorted_and_checksummed
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_batch_reconcile.py", line 136, in test_rollback_manifest_is_sorted_and_checksummed
     self.assertEqual(manifest["trip_ids"], ["trip-00", "trip-01", "trip-02"])
 AssertionError: Lists differ: ['trip-02', 'trip-01', 'trip-00'] != ['trip-00', 'trip-01', 'trip-02']
 
@@ -146,7 +147,7 @@ First differing element 0:
 FAIL: test_haversine_antipode_and_symmetry (tests.test_migration.CoordinateAndDistanceTests.test_haversine_antipode_and_symmetry)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 82, in test_haversine_antipode_and_symmetry
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 82, in test_haversine_antipode_and_symmetry
     self.assertEqual(haversine_m(0, 0, 0, 180), 20015114)
 AssertionError: 20037508 != 20015114
 
@@ -154,7 +155,7 @@ AssertionError: 20037508 != 20015114
 FAIL: test_haversine_one_degree_on_equator (tests.test_migration.CoordinateAndDistanceTests.test_haversine_one_degree_on_equator)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 76, in test_haversine_one_degree_on_equator
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 76, in test_haversine_one_degree_on_equator
     self.assertEqual(haversine_m(0, 0, 0, 1), 111195)
 AssertionError: 111319 != 111195
 
@@ -162,7 +163,7 @@ AssertionError: 111319 != 111195
 FAIL: test_invalid_coordinates_quarantine (tests.test_migration.CoordinateAndDistanceTests.test_invalid_coordinates_quarantine)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 110, in test_invalid_coordinates_quarantine
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 110, in test_invalid_coordinates_quarantine
     self.assertEqual(out["status"], "quarantined", overrides)
 AssertionError: 'migrated' != 'quarantined'
 - migrated
@@ -173,7 +174,7 @@ AssertionError: 'migrated' != 'quarantined'
 FAIL: test_legacy_distance_parsing (tests.test_migration.CoordinateAndDistanceTests.test_legacy_distance_parsing)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 88, in test_legacy_distance_parsing
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 88, in test_legacy_distance_parsing
     self.assertEqual(parse_legacy_distance("1 mi"), 1609)
 AssertionError: 1600 != 1609
 
@@ -181,7 +182,7 @@ AssertionError: 1600 != 1609
 FAIL: test_microdegree_precision_is_preserved (tests.test_migration.CoordinateAndDistanceTests.test_microdegree_precision_is_preserved)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 65, in test_microdegree_precision_is_preserved
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 65, in test_microdegree_precision_is_preserved
     self.assertEqual(only["from_lat"], 41.878123)
 AssertionError: 41.8781 != 41.878123
 
@@ -189,7 +190,7 @@ AssertionError: 41.8781 != 41.878123
 FAIL: test_trip_flags_are_sorted_and_unique (tests.test_migration.CoordinateAndDistanceTests.test_trip_flags_are_sorted_and_unique)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 73, in test_trip_flags_are_sorted_and_unique
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 73, in test_trip_flags_are_sorted_and_unique
     self.assertEqual(out["flags"], ["DISTANCE_MISMATCH"])
 AssertionError: Lists differ: ['DISTANCE_MISMATCH', 'DISTANCE_MISMATCH'] != ['DISTANCE_MISMATCH']
 
@@ -204,7 +205,7 @@ First extra element 1:
 FAIL: test_bankers_rounding_to_minor_units (tests.test_migration.FareTests.test_bankers_rounding_to_minor_units)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 167, in test_bankers_rounding_to_minor_units
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 167, in test_bankers_rounding_to_minor_units
     self.assertEqual(fare_to_minor("12.345", "USD"), 1234)
 AssertionError: 1235 != 1234
 
@@ -212,7 +213,7 @@ AssertionError: 1235 != 1234
 FAIL: test_negative_and_bad_fares_quarantine (tests.test_migration.FareTests.test_negative_and_bad_fares_quarantine)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 181, in test_negative_and_bad_fares_quarantine
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 181, in test_negative_and_bad_fares_quarantine
     self.assertIn("NEGATIVE_FARE", neg["reasons"])
 AssertionError: 'NEGATIVE_FARE' not found in []
 
@@ -220,7 +221,7 @@ AssertionError: 'NEGATIVE_FARE' not found in []
 FAIL: test_zero_decimal_currency (tests.test_migration.FareTests.test_zero_decimal_currency)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 173, in test_zero_decimal_currency
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 173, in test_zero_decimal_currency
     self.assertEqual(fare_to_minor("1500.5", "JPY"), 1500)
 AssertionError: 150050 != 1500
 
@@ -228,7 +229,7 @@ AssertionError: 150050 != 1500
 FAIL: test_london_gap_and_fold (tests.test_migration.TimezoneTests.test_london_gap_and_fold)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 150, in test_london_gap_and_fold
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 150, in test_london_gap_and_fold
     self.assertIn("DST_GAP_SHIFTED", gap["flags"])
 AssertionError: 'DST_GAP_SHIFTED' not found in []
 
@@ -236,7 +237,7 @@ AssertionError: 'DST_GAP_SHIFTED' not found in []
 FAIL: test_london_summer_offset (tests.test_migration.TimezoneTests.test_london_summer_offset)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 158, in test_london_summer_offset
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 158, in test_london_summer_offset
     self.assertEqual(utc.strftime("%H:%M"), "11:00")
 AssertionError: '12:00' != '11:00'
 - 12:00
@@ -249,7 +250,7 @@ AssertionError: '12:00' != '11:00'
 FAIL: test_us_fall_fold_takes_earlier_occurrence (tests.test_migration.TimezoneTests.test_us_fall_fold_takes_earlier_occurrence)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 143, in test_us_fall_fold_takes_earlier_occurrence
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 143, in test_us_fall_fold_takes_earlier_occurrence
     self.assertEqual(out["legs"][0]["depart_utc"], "2026-11-01T06:30:00Z")
 AssertionError: '2026-11-01T07:30:00Z' != '2026-11-01T06:30:00Z'
 - 2026-11-01T07:30:00Z
@@ -262,7 +263,7 @@ AssertionError: '2026-11-01T07:30:00Z' != '2026-11-01T06:30:00Z'
 FAIL: test_us_spring_gap_shifts_forward (tests.test_migration.TimezoneTests.test_us_spring_gap_shifts_forward)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 138, in test_us_spring_gap_shifts_forward
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 138, in test_us_spring_gap_shifts_forward
     self.assertIn("DST_GAP_SHIFTED", out["flags"])
 AssertionError: 'DST_GAP_SHIFTED' not found in []
 
@@ -270,7 +271,7 @@ AssertionError: 'DST_GAP_SHIFTED' not found in []
 FAIL: test_us_standard_and_daylight_offsets (tests.test_migration.TimezoneTests.test_us_standard_and_daylight_offsets)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 127, in test_us_standard_and_daylight_offsets
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 127, in test_us_standard_and_daylight_offsets
     self.assertEqual(summer.strftime("%H:%M"), "16:00")
 AssertionError: '17:00' != '16:00'
 - 17:00
@@ -283,7 +284,7 @@ AssertionError: '17:00' != '16:00'
 FAIL: test_dedupe_and_sort_and_totals (tests.test_migration.TripShapeTests.test_dedupe_and_sort_and_totals)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 194, in test_dedupe_and_sort_and_totals
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 194, in test_dedupe_and_sort_and_totals
     self.assertEqual(len(out["legs"]), 2)
 AssertionError: 1 != 2
 
@@ -291,7 +292,7 @@ AssertionError: 1 != 2
 FAIL: test_idempotent_v2_passthrough (tests.test_migration.TripShapeTests.test_idempotent_v2_passthrough)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 237, in test_idempotent_v2_passthrough
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 237, in test_idempotent_v2_passthrough
     self.assertNotEqual(once["legs"][0]["fare_minor"], 999999)
 AssertionError: 999999 == 999999
 
@@ -299,11 +300,11 @@ AssertionError: 999999 == 999999
 FAIL: test_quarantine_reasons_are_sorted_and_unique (tests.test_migration.TripShapeTests.test_quarantine_reasons_are_sorted_and_unique)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/tmp/verify-16825-fzbgflqf/nop/tests/test_migration.py", line 222, in test_quarantine_reasons_are_sorted_and_unique
+  File "/tmp/verify-16825-_hsmb6_c/nop/tests/test_migration.py", line 222, in test_quarantine_reasons_are_sorted_and_unique
     self.assertIn(reason, out["reasons"])
 AssertionError: 'NEGATIVE_FARE' not found in ['MISSING_TRIP_ID', 'UNKNOWN_MODE', 'UNKNOWN_ZONE', 'UNSUPPORTED_CURRENCY']
 
 ----------------------------------------------------------------------
-Ran 61 tests in 0.286s
+Ran 62 tests in 0.351s
 
-FAILED (failures=23, errors=1, skipped=5)
+FAILED (failures=23, errors=1, skipped=6)

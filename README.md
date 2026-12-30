@@ -39,7 +39,7 @@ and migrate-file subcommands.
 | app/ | starter business modules, orchestrator, seed data |
 | db/init/ | single-source Postgres schemas and seed, mounted on first start |
 | requirements.lock | pinned pg8000 and redis drivers |
-| tests/ | behavior, platform, and live integration verifier, 61 tests |
+| tests/ | behavior, platform, and live integration verifier, 62 tests |
 | solution/ | solve script plus reference and alternative patches |
 | audit/ | mutant and negative control runners, reports, checksums |
 | milestones/ | milestone DAG and host blind trial trace |
@@ -99,11 +99,11 @@ to a solver process.
     docker compose run --rm verify
     docker compose up -d db cache api
 
-Local audit numbers in this repository were produced in a sandbox
-without a Docker daemon, so no container build timing is claimed.
-The live integration suite was exercised locally against real
-Postgres 16 and Redis servers with the pinned drivers; the Compose
-stack is the containerized reproduction of the same wiring.
+The host verified this stack on a real Docker engine: NOP failed
+26 plus 1, oracle and alternative passed 61/61 at that time, with
+direct Postgres and Redis inspection recorded in
+audit/live_compose_proof.txt. The suite has since gained one live
+parity bucket test, for 62 tests in total.
 
 ## Data and licensing
 

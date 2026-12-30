@@ -30,7 +30,6 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse, parse_qs
 
-from .parity_checker import build_rollback, compare, parity_holds
 from .zone_rules import transition_schedule
 
 
@@ -38,17 +37,37 @@ class TripService:
     """Route table for the migration service.
 
     Dependencies are injected: a migrate callable for one record, a
-    batch callable for many records, and the two repositories for
-    lookup and parity. Health probes reach through the repositories
-    to the live Postgres store and Redis cache when they are wired.
+    batch callable for many records, the two repositories for lookup
+    and parity, and the reconcile and rollback callables from the
+    migration engine. Parity and rollback always go through those
+    injected engine callbacks, never around them, so the HTTP
+    surface reports exactly what app.migrate computes. When the
+    callbacks are omitted they default to app.migrate.reconcile and
+    app.migrate.build_rollback, resolved lazily to avoid a cycle.
+    Health probes reach through the repositories to the live
+    Postgres store and Redis cache when they are wired.
     """
 
     def __init__(self, migrate_record, migrate_batch, legacy_repo,
-                 target_repo):
+                 target_repo, reconcile_fn=None, rollback_fn=None):
         self.migrate_record = migrate_record
         self.migrate_batch = migrate_batch
         self.legacy_repo = legacy_repo
         self.target_repo = target_repo
+        self.reconcile_fn = reconcile_fn
+        self.rollback_fn = rollback_fn
+
+    def _reconcile(self, records, snapshot):
+        if self.reconcile_fn is not None:
+            return self.reconcile_fn(records, snapshot)
+        from .migrate import reconcile
+        return reconcile(records, snapshot)
+
+    def _rollback(self, snapshot):
+        if self.rollback_fn is not None:
+            return self.rollback_fn(snapshot)
+        from .migrate import build_rollback
+        return build_rollback(snapshot)
 
     def handle(self, method, path, body=None):
         """Dispatch one request to (status code, payload)."""
@@ -76,7 +95,7 @@ class TripService:
             return 200, {"year": int(year),
                          "transitions": transition_schedule(int(year))}, {}
         if method == "GET" and route in ("/rollback", "/v1/rollback"):
-            return 200, build_rollback(self.target_repo.snapshot()), {}
+            return 200, self._rollback(self.target_repo.snapshot()), {}
         if method == "GET" and route == "/v1/parity":
             return self._parity(None)
         if method == "POST" and route in ("/migrate", "/v1/migrate/record"):
@@ -168,9 +187,11 @@ class TripService:
         if not isinstance(records, list):
             return self._error(400, "bad_body",
                                "records must be a JSON list")
-        expected = [self.migrate_record(record) for record in records]
-        report = compare(expected, self.target_repo.snapshot())
-        report["parity_holds"] = parity_holds(report)
+        report = self._reconcile(records, self.target_repo.snapshot())
+        report["parity_holds"] = not (
+            report["missing_in_v2"] or report["extra_in_v2"]
+            or report["fare_mismatches"]
+            or report["distance_mismatches"])
         return 200, report, {}
 
 
@@ -262,13 +283,16 @@ def serve(host, port, service):
 def build_service():
     """Service wired to the environment repositories and engine."""
     from .legacy_repo import LegacyTripRepo
-    from .migrate import migrate_batch, migrate_record
+    from .migrate import (
+        build_rollback, migrate_batch, migrate_record, reconcile)
     from .target_repo import TargetTripRepo
     legacy = LegacyTripRepo.from_env()
     target = TargetTripRepo.from_env()
     if legacy.store.is_live:
         legacy.store.ensure_schema()
-    return TripService(migrate_record, migrate_batch, legacy, target)
+    return TripService(migrate_record, migrate_batch, legacy, target,
+                       reconcile_fn=reconcile,
+                       rollback_fn=build_rollback)
 
 
 def main(argv=None):

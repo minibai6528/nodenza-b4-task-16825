@@ -7,15 +7,12 @@ chain over processed trips. A crashed run resumes from the checkpoint
 and must produce a result identical to an uninterrupted run, which is
 what makes a multi-hour backfill safe to restart during cutover.
 
-The digest binds the checkpoint to one exact input list. Resuming
-against different input is an operator error and raises, rather than
-silently mixing results from two inputs into one store.
 """
 
 import json
 import os
 
-from .serialization import GENESIS, chain_over, chain_step, input_digest
+from .serialization import GENESIS, chain_step, input_digest
 from .trip_state_machine import summarize_trips
 
 
@@ -93,16 +90,3 @@ class BackfillPipeline:
             return False
         return True
 
-
-def verify_checkpoint_state(state, records):
-    """Structural checkpoint check shared by tooling and audits."""
-    if not isinstance(state, dict):
-        return False
-    if state.get("input_digest") != input_digest(records):
-        return False
-    results = state.get("results", [])
-    if state.get("next_index") != len(results):
-        return False
-    if state.get("total") != len(records):
-        return False
-    return chain_over(results) == state.get("hash_chain")

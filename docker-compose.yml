@@ -58,6 +58,8 @@ services:
         condition: service_healthy
       cache:
         condition: service_healthy
+      api:
+        condition: service_healthy
     environment:
       PGHOST: db
       PGPORT: "5432"

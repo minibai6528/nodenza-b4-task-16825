@@ -1,7 +1,7 @@
 # Checkpoint M4: Audit, integrity, and provenance
 
 M4 is the evidence layer. Semantic mutants of the repaired modules
-run the full suite one edit at a time with a kill rate gate of 88
+run the full suite one edit at a time with a kill rate gate of 95
 percent over at least 30 mutants. Four dishonest variants must be
 rejected. The host blind trial evidence is recorded in
 milestones/trace.jsonl and audit/model_trial_* with metered tokens

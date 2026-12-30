@@ -6,9 +6,8 @@ finally retired from the legacy store. The state machine rejects
 transitions that skip validation or resurrect a quarantined trip,
 because both mistakes have leaked partial trips into dispatch before.
 
-Payload assembly also lives here. Quarantine is whole-trip: any reason
-on any leg quarantines the trip, and a quarantined payload carries no
-legs and zero totals so no partial migration can leak downstream.
+Payload assembly also lives here, for migrated and quarantined
+trips alike.
 """
 
 from .fare_ledger import totals_for_legs

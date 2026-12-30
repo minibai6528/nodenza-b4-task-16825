@@ -215,6 +215,9 @@ def evidence_integrity():
         if not row.get("timestamp") or not row.get("wait_ms"):
             problems.append("trace row missing timing: %s"
                             % row.get("milestone_id"))
+        if not row.get("thread_id"):
+            problems.append("trace row missing thread_id: %s"
+                            % row.get("milestone_id"))
     total_in = sum(row["input_tokens"] for row in trace)
     total_out = sum(row["output_tokens"] for row in trace)
     blind = [row for row in log if row.get("event", "").startswith(
@@ -299,12 +302,6 @@ def main():
                      started, code == 0, last_line(out))
 
     started = time.time()
-    code, out = run([sys.executable, os.path.join(AUDIT, "replay_milestones.py")])
-    print(out, end="")
-    all_ok &= record("M3", "milestone checkpoints replay", started, code == 0,
-                     last_line(out))
-
-    started = time.time()
     problems, summary = container_manifest()
     for problem in problems:
         print("CONTAINER PROBLEM " + problem)
@@ -334,6 +331,20 @@ def main():
     all_ok &= record("M4", "SHA256SUMS verification", started,
                      code == 0 and ok_lines == len(entries),
                      "sha256sum verified %d/%d files" % (ok_lines, len(entries)))
+
+    started = time.time()
+    code, out = run([sys.executable, os.path.join(AUDIT, "replay_milestones.py")])
+    print(out, end="")
+    all_ok &= record("M3", "milestone checkpoints replay", started, code == 0,
+                     last_line(out))
+
+    entries = write_sums()
+    code, out = run(["sha256sum", "-c", "audit/SHA256SUMS"])
+    ok_lines = sum(1 for line in out.splitlines() if line.endswith(": OK"))
+    print("sha256sum re-verified %d/%d files after checkpoint replay"
+          % (ok_lines, len(entries)))
+    if code != 0 or ok_lines != len(entries):
+        all_ok = False
     print("verify_all: " + ("PASS" if all_ok else "FAIL"))
     return 0 if all_ok else 1
 

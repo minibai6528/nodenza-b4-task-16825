@@ -49,7 +49,7 @@
         "checkpoints/m2/verify.sh"
       ],
       "checkpoint": "checkpoints/m2",
-      "acceptance": "Nop fails the 61 test suite offline and live, the reference repair across ten modules passes, and the alternative self-contained engine passes from a clean starter through ALT=1."
+      "acceptance": "Nop fails the 62 test suite offline and live, the reference repair across ten modules passes, and the alternative self-contained engine passes from a clean starter through ALT=1."
     },
     {
       "id": "M3",

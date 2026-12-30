@@ -10,7 +10,7 @@ here as patches against the multi-module starter tree in app/.
 
 Apply at most one patch to a clean tree. The solve script is
 idempotent for the selected strategy and refuses to stack one
-strategy on top of the other. Both patches pass the full 61 test
+strategy on top of the other. Both patches pass the full 62 test
 verifier suite offline and live against Postgres, Redis, and the
 HTTP API, and the untouched starter fails it in both modes. The captured
 runs are in audit/oracle_result.txt and audit/alt_impl_result.txt,

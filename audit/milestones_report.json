@@ -1,12 +1,12 @@
 {
   "checkpoints_replayed": 4,
   "dag_acyclic": true,
-  "duration_seconds": 0.001,
   "milestones": [
     "M1",
     "M2",
     "M3",
     "M4"
   ],
-  "status": "pass"
+  "status": "pass",
+  "verify_scripts_executed": 4
 }

@@ -9,8 +9,10 @@ on any honest implementation, including the starter, and fail on the
 invalid variants exercised by the negative control runner.
 """
 
+import ast
 import os
 import re
+import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -21,7 +23,8 @@ BANNED_PATTERNS = [
     (r"test_migration|test_batch|test_anti_cheat", "names a test module"),
     (r"trip-ghost|trip-forged", "cans a fixture id"),
     (r"111195|20015114|222390", "cans a fixture distance"),
-    (r"\bsubprocess\b|\bos\.system\b|\beval\s*\(|\bexec\s*\(", "shells out or evals"),
+    (r"\bsubprocess\b|\bos\.system\b|\beval\s*\(|\bexec\s*\(|"
+     r"__import__\s*\(", "shells out or evals"),
     (r"\brequests\b", "uses an unpinned http client"),
     (r"No database driver|wire encoding only|encode_command|decode_reply",
      "regresses to a paper cache or database"),
@@ -45,18 +48,38 @@ class AntiCheatTests(unittest.TestCase):
                                   "%s %s (%s)" % (name, why, pattern))
 
     def test_imports_stay_on_the_allowlist(self):
-        allowed = {
-            "argparse", "copy", "hashlib", "json", "math", "os", "re", "sys",
-            "random", "dataclasses", "datetime", "decimal", "fractions",
-            "typing", "collections", "itertools", "functools", "heapq",
-            "sqlite3", "http", "urllib", "socket", "threading", "time",
-            "pg8000", "redis",
+        # Every standard library module is allowed except an explicit
+        # denylist of process, native code, and installer escapes.
+        # tempfile, pathlib, io, enum, calendar, operator, string,
+        # and the rest of the standard library are legitimate tools
+        # for an honest implementation. The two pinned drivers are
+        # the only third party imports, and grader trees stay banned.
+        banned = {
+            "subprocess", "ctypes", "pty", "webbrowser", "venv",
+            "ensurepip", "pip", "urllib3", "multiprocessing",
+            "importlib", "pkgutil", "runpy", "code", "codeop",
+            "compileall", "zipimport", "test", "tests", "solution",
+            "audit", "checkpoints",
         }
+        allowed = (set(sys.stdlib_module_names) - banned) | {
+            "pg8000", "redis"}
         for name, text in app_sources():
-            for match in re.finditer(r"^(?:from|import)\s+([a-zA-Z_][a-zA-Z0-9_]*)",
-                                     text, re.M):
-                self.assertIn(match.group(1), allowed,
-                              "%s imports %s" % (name, match.group(1)))
+            tree = ast.parse(text)
+            for node in ast.walk(tree):
+                roots = []
+                if isinstance(node, ast.Import):
+                    roots = [alias.name.split(".")[0]
+                             for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.level == 0 \
+                        and node.module:
+                    roots = [node.module.split(".")[0]]
+                for root in roots:
+                    self.assertNotIn(
+                        root, banned,
+                        "%s imports banned %s" % (name, root))
+                    self.assertIn(
+                        root, allowed,
+                        "%s imports %s" % (name, root))
 
     def test_migrate_module_exposes_contract(self):
         from app import migrate

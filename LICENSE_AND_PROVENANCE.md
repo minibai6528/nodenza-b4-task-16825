@@ -30,6 +30,11 @@ Container components run as separate services.
 | Redis | 7.2-alpine | BSD-3-Clause | dispatch read cache |
 | pg8000 | 1.31.2 | BSD-3-Clause | Postgres driver |
 | redis-py | 5.2.1 | MIT | Redis client |
+| scramp | 1.5.0 | MIT | pg8000 transitive dependency |
+| asn1crypto | 1.5.1 | MIT | scramp transitive dependency |
+| python-dateutil | 4.0.0 | Apache-2.0 OR BSD-3-Clause | pg8000 transitive dependency |
+| tzdata | 2026.6 | Apache-2.0 | python-dateutil transitive dependency |
+| six | via python-dateutil<3 only | MIT | legacy transitive, not in current resolution |
 | this repository | 3.0 | MIT | task, reference, alt implementation, tests, audit |
 
 No GPL, AGPL, LGPL, SSPL, or MPL component is used, linked, vendored,

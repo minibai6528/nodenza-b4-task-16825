@@ -37,10 +37,40 @@
       "version": "5.2.1"
     },
     {
+      "name": "scramp",
+      "role": "pg8000 transitive dependency, SCRAM auth",
+      "spdx": "MIT",
+      "version": "1.5.0"
+    },
+    {
+      "name": "asn1crypto",
+      "role": "scramp transitive dependency",
+      "spdx": "MIT",
+      "version": "1.5.1"
+    },
+    {
+      "name": "python-dateutil",
+      "role": "pg8000 transitive dependency",
+      "spdx": "Apache-2.0 OR BSD-3-Clause",
+      "version": "4.0.0"
+    },
+    {
+      "name": "tzdata",
+      "role": "python-dateutil transitive dependency",
+      "spdx": "Apache-2.0",
+      "version": "2026.6"
+    },
+    {
+      "name": "six",
+      "role": "legacy python-dateutil transitive, not in the current resolution",
+      "spdx": "MIT",
+      "version": "via python-dateutil<3 only"
+    },
+    {
       "name": "nodenza-b4-task-16825",
       "role": "task, solutions, tests, audit",
       "spdx": "MIT",
-      "version": "2.0"
+      "version": "3.0"
     }
   ],
   "copyleft_components": [],
@@ -76,6 +106,11 @@
   ],
   "third_party_dependencies": [
     "pg8000==1.31.2",
-    "redis==5.2.1"
+    "redis==5.2.1",
+    "scramp==1.5.0 (transitive)",
+    "asn1crypto==1.5.1 (transitive)",
+    "python-dateutil==4.0.0 (transitive)",
+    "tzdata==2026.6 (transitive)",
+    "six (MIT, python-dateutil<3 only)"
   ]
 }
