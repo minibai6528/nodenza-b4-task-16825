@@ -19,6 +19,18 @@ integer minor unit fares, deduplicated and sorted legs, exact
 totals, quarantine reasons for invalid trips, idempotent pass-through
 of v2 records, checkpointed batch migration with resume,
 reconciliation, and a rollback manifest.
+
+The same orchestrator drives the live platform. seed-db writes the
+deterministic seed_data records through legacy_repo into the
+sql_store Postgres tables, migrate-db scans the legacy store,
+migrates in checkpointed batches, dual writes through
+dual_write_router into target_repo with its Redis cache_client
+bypass, and reports parity_checker results, serve runs the
+http_service API on a real TCP port, and health probes Postgres
+with SELECT 1 and Redis with PING. config carries the shared
+partition, batch, and cache settings for every path. The file
+contract stays available as migrate-file and as the bare
+input/output argument form.
 """
 
 import argparse
@@ -26,14 +38,21 @@ import copy
 import json
 import sys
 
+from . import http_service, seed_data
 from .backfill_pipeline import BackfillPipeline
-from .dual_write_router import prepare_legs
+from .cache_client import CacheClient
+from .config import DEFAULT_CONFIG, config_from_mapping
+from .dual_write_router import DualWriteRouter, prepare_legs
 from .fare_ledger import check_fare, fare_to_minor, normalize_currency
 from .geo_grid_index import e6_to_degrees, valid_lat_e6, valid_lon_e6
+from .legacy_repo import LegacyTripRepo
 from .parity_checker import build_rollback as _build_rollback
 from .parity_checker import compare as _compare
+from .parity_checker import parity_holds
 from .road_graph import distance_mismatch, haversine_m, parse_legacy_distance
 from .serialization import canonical_json
+from .sql_store import SqlStore
+from .target_repo import TargetTripRepo
 from .trip_state_machine import (
     migrated_payload, normalize_mode, quarantine_payload)
 from .zone_rules import format_utc, known_zone, local_to_utc, parse_wall
@@ -156,8 +175,97 @@ def build_rollback(v2_trips):
     return _build_rollback(v2_trips)
 
 
-def main(argv=None):
-    """Command line entry point for file based batch migration."""
+def _open_repos():
+    """Legacy and target repositories on the environment backends."""
+    store = SqlStore.from_env()
+    cache = CacheClient.from_env()
+    legacy = LegacyTripRepo(store=store)
+    target = TargetTripRepo(store=store, cache=cache)
+    if store.is_live:
+        store.ensure_schema(DEFAULT_CONFIG.partition_count)
+    return store, cache, legacy, target
+
+
+def seed_db(count=24):
+    """Write deterministic seed records into the legacy store."""
+    store, cache, legacy, _target = _open_repos()
+    try:
+        records = seed_data.generate(count=count)
+        stored = legacy.put_many(records)
+        stations = seed_data.generate_stations()
+        routes = seed_data.generate_routes()
+        return {"seeded": stored, "legacy_trips": len(legacy),
+                "stations": len(stations), "routes": len(routes),
+                "postgres": "live" if store.is_live else "memory",
+                "redis": "live" if cache.is_live else "memory"}
+    finally:
+        legacy.close()
+
+
+def migrate_db(batch_size=None):
+    """Migrate every legacy record into the target store and cache.
+
+    Reads the legacy store, runs the checkpointed batch engine,
+    dual writes each pair through the router into the target
+    repository (Postgres rows plus Redis cache and geo index), then
+    compares a fresh migration against the stored snapshot.
+    """
+    config = config_from_mapping(
+        {"batch_size": batch_size} if batch_size else {})
+    store, cache, legacy, target = _open_repos()
+    try:
+        records = legacy.scan()
+        result = migrate_batch(records, batch_size=config.batch_size)
+        router = DualWriteRouter(legacy, target, config=config)
+        receipts = router.write_batch(list(zip(records, result["trips"])))
+        for trip in result["trips"]:
+            if trip.get("status") == "migrated":
+                cache.cache_trip(
+                    trip, ttl_seconds=config.cache_ttl_seconds)
+        report = _compare(
+            [migrate_record(record) for record in records],
+            target.snapshot())
+        report["parity_holds"] = parity_holds(report)
+        summary = dict(result["summary"])
+        summary.update({
+            "dual_written": len(receipts),
+            "legacy_trips": len(legacy),
+            "target_trips": len(target),
+            "parity": report,
+            "postgres": "live" if store.is_live else "memory",
+            "redis": "live" if cache.is_live else "memory",
+        })
+        return summary
+    finally:
+        legacy.close()
+
+
+def health():
+    """Probe Postgres with SELECT 1 and Redis with PING."""
+    store, cache, legacy, target = _open_repos()
+    try:
+        return {
+            "status": "ok",
+            "postgres": "ok" if store.ping() else "down",
+            "postgres_backend": store.backend,
+            "redis": "ok" if cache.ping() else "down",
+            "redis_backend": cache.backend,
+            "legacy_trips": len(legacy),
+            "target_trips": len(target),
+        }
+    finally:
+        legacy.close()
+
+
+def serve(host="0.0.0.0", port=8080):
+    """Run the HTTP API backed by the environment repositories."""
+    _store, _cache, legacy, target = _open_repos()
+    service = http_service.TripService(
+        migrate_record, migrate_batch, legacy, target)
+    return http_service.serve(host, port, service)
+
+
+def _migrate_file(argv):
     parser = argparse.ArgumentParser(
         description="Migrate a legacy trip store from v1 to v2.")
     parser.add_argument("input")
@@ -180,6 +288,42 @@ def main(argv=None):
         json.dump(result, handle, indent=2, sort_keys=True)
         handle.write("\n")
     return 0
+
+
+SUBCOMMANDS = ("seed-db", "migrate-db", "serve", "health", "migrate-file")
+
+
+def main(argv=None):
+    """Command line entry point.
+
+    Subcommands seed-db, migrate-db, serve, and health drive the
+    live Postgres and Redis platform; migrate-file and the bare
+    input/output form keep the file batch contract.
+    """
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv or argv[0] not in SUBCOMMANDS:
+        return _migrate_file(argv)
+    command, rest = argv[0], argv[1:]
+    if command == "migrate-file":
+        return _migrate_file(rest)
+    parser = argparse.ArgumentParser(
+        description="Legacy trip store migration platform.")
+    parser.add_argument("--count", type=int, default=24)
+    parser.add_argument("--batch-size", type=int, default=None)
+    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--port", type=int, default=8080)
+    args = parser.parse_args(rest)
+    if command == "seed-db":
+        print(json.dumps(seed_db(count=args.count), sort_keys=True))
+        return 0
+    if command == "migrate-db":
+        print(json.dumps(migrate_db(batch_size=args.batch_size),
+                         sort_keys=True))
+        return 0
+    if command == "health":
+        print(json.dumps(health(), sort_keys=True))
+        return 0
+    return serve(host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

@@ -13,14 +13,14 @@ private network with no password material in the repository.
 
 ## Dependency inventory
 
-The application and the verifier use only the Python 3.12 standard
-library, so there are zero third-party Python runtime or test
-dependencies to license. No database driver is imported: SQL
-statements are parameterized strings in app/sql_store.py, cache wire
-encoding is pure functions in app/cache_client.py, and offline
-persistence uses the standard library SQLite module. Container
-components run as separate services and are never linked into the
-application.
+The application and the verifier use the Python 3.12 standard
+library plus two pinned permissive drivers declared in
+requirements.lock: pg8000 1.31.2 (BSD-3-Clause) for Postgres and
+redis-py 5.2.1 (MIT) for Redis. Both are installed into the
+application image at build time and imported by app/sql_store.py
+and app/cache_client.py for live connections; offline runs use the
+explicit in-memory backends and the standard library SQLite module.
+Container components run as separate services.
 
 | Component | Version | SPDX license | Role |
 | --- | --- | --- | --- |
@@ -28,15 +28,16 @@ application.
 | python base image | 3.12.7-slim-bookworm | PSF-2.0 with Debian package licenses | application container base only |
 | Postgres | 16.4-alpine | PostgreSQL | partitioned legacy and target stores |
 | Redis | 7.2-alpine | BSD-3-Clause | dispatch read cache |
-| this repository | 2.0 | MIT | task, reference, alt implementation, tests, audit |
+| pg8000 | 1.31.2 | BSD-3-Clause | Postgres driver |
+| redis-py | 5.2.1 | MIT | Redis client |
+| this repository | 3.0 | MIT | task, reference, alt implementation, tests, audit |
 
 No GPL, AGPL, LGPL, SSPL, or MPL component is used, linked, vendored,
 or required at build, solve, or verify time. Redis is pinned to the
 7.2 line, whose license is BSD-3-Clause, rather than later lines
-under different terms. Packages sometimes pulled in by other stacks,
-such as database drivers with copyleft adjacent transitive licenses,
-are deliberately absent because the offline path needs no driver and
-the deployment layer supplies its own permissively licensed client.
+under different terms. The two drivers were chosen for permissive
+licenses and pure Python wheels with no copyleft transitive
+dependencies.
 
 ## Grant
 

@@ -18,13 +18,16 @@ coupling defects, sized like the service it models. The road graph
 and geo grid index own spatial data and partition bands, zone rules
 own wall clock conversion, the fare ledger owns money, the trip state
 machine owns lifecycle and payload assembly, legacy and target
-repositories own persistence with optional SQLite backing, the dual
-write router keeps both stores in step, the backfill pipeline replays
-history in checkpointed batches, the parity checker proves the stores
-agree, cache encoding models the dispatch read cache wire format, the
-SQL store owns Postgres DDL and parameterized statements, and the
-service handlers expose the route table as pure functions.
-`app/migrate.py` orchestrates them behind one public API.
+repositories own persistence on the SQL store with a Redis
+cache-aside read path, the dual write router keeps both stores in
+step, the backfill pipeline replays history in checkpointed batches,
+the parity checker proves the stores agree, the cache client talks
+to a real Redis through redis-py, the SQL store owns Postgres DDL,
+parameterized statements, and the live pg8000 connection, and the
+HTTP service serves the route table on a real TCP port.
+`app/migrate.py` orchestrates all 17 modules, with zero orphans,
+behind one public API and the seed-db, migrate-db, serve, health,
+and migrate-file subcommands.
 
 ## Layout
 
@@ -32,16 +35,15 @@ service handlers expose the route table as pure functions.
 | --- | --- |
 | task.yaml | Harbor task metadata |
 | instruction.md | the contract the solver implements |
-| fixtures/instruction.md | copy packaged into the application image |
+| fixtures/sample_records.json | deterministic sample v1 records |
 | app/ | starter business modules, orchestrator, seed data |
-| db/migrations/ | Postgres legacy and target schemas, partitioned |
-| db/seed.sql | deterministic synthetic seed rows |
-| db/init/ | first-start init copies mounted into the database |
-| tests/ | behavior and platform verifier, 55 tests, unittest |
+| db/init/ | single-source Postgres schemas and seed, mounted on first start |
+| requirements.lock | pinned pg8000 and redis drivers |
+| tests/ | behavior, platform, and live integration verifier, 61 tests |
 | solution/ | solve script plus reference and alternative patches |
 | audit/ | mutant and negative control runners, reports, checksums |
-| milestones/ | milestone DAG and execution trace |
-| checkpoints/ | per-milestone checkpoint state and replay notes |
+| milestones/ | milestone DAG; the host trial writes its trace here |
+| checkpoints/ | per-milestone state, notes, and verify.sh scripts |
 
 ## Patch states and reproducibility
 
@@ -59,7 +61,7 @@ audit/ were captured from exactly these states in a local sandbox.
 
 The reference and the alternative are genuinely different strategies.
 The reference repairs each coupled defect where it lives across
-eleven modules. The alternative leaves the legacy modules untouched
+ten modules. The alternative leaves the legacy modules untouched
 and replaces the orchestrator with a self-contained engine that
 enumerates candidate UTC instants per offset, parses money as exact
 fractions, moves legs through frozen dataclasses, and recurses over
@@ -74,35 +76,40 @@ Run the suite against the starter, then apply a patch and run again:
     python3 -m unittest discover -s tests -t .
 
 Or run the full audit, which exercises nop, reference, alternative,
-negative controls, mutants, milestone replay, the model trial record,
-the container manifest check, the SPDX and compliance scans, and
-checksum verification:
+negative controls, mutants, milestone replay, the container
+manifest check with zero orphan modules, the SPDX and compliance
+scans, and checksum verification:
 
     sh audit/verify_all.sh
 
 ## Verify in containers
 
-The application image packages only the starter app tree and
-fixtures/instruction.md, on a pinned Python base. Compose adds
-Postgres 16.4 and Redis 7.2 services with the partitioned schemas and
-seed rows applied on first start, plus a migrate service wired to
-both. The solve service mounts only the app tree with no network, so
-a solver process cannot see tests, solution, checkpoints, or audit.
-The verify service mounts app and tests read-only with no network.
+The application image installs the pinned drivers from
+requirements.lock and packages only requirements.lock, the starter
+app tree, db/init, fixtures, and instruction.md, on a pinned Python
+base. Compose runs Postgres 16.4 and Redis 7.2 with the partitioned
+schemas and seed rows applied on first start, an api service serving
+the HTTP routes against both backends, a solve service mounting only
+the app tree, and a verify service mounting app and tests read-only
+with REQUIRE_LIVE_INFRA=1. All five services share the internal
+migration-net bridge: real TCP between containers, no outside
+network, and tests, solution, checkpoints, and audit stay invisible
+to a solver process.
 
     docker compose run --rm verify
-    docker compose up -d db cache
+    docker compose up -d db cache api
 
-Local audit numbers in this repository were produced in an offline
-sandbox without a Docker daemon, so no container build timing is
-claimed. The Dockerfile and compose file are provided for
-containerized reproduction and install nothing beyond pinned base
-images.
+Local audit numbers in this repository were produced in a sandbox
+without a Docker daemon, so no container build timing is claimed.
+The live integration suite was exercised locally against real
+Postgres 16 and Redis servers with the pinned drivers; the Compose
+stack is the containerized reproduction of the same wiring.
 
 ## Data and licensing
 
 All records are synthetic and deterministic. There is no personal
-data, no credential, and no third-party Python dependency. The
+data and no credential. The only third-party Python dependencies
+are the pinned permissive drivers pg8000 and redis-py. The
 repository is MIT licensed with an explicit AI training, evaluation,
 and modification grant. Container components and their licenses are
 inventoried in LICENSE_AND_PROVENANCE.md, with zero copyleft

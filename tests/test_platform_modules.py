@@ -2,7 +2,7 @@
 
 These cover infrastructure that is sound in the starter tree and must
 stay sound under either solution strategy: road graph routing, geo
-grid bucketing, repository persistence, cache wire encoding, SQL
+grid bucketing, repository persistence, cache client behavior, SQL
 statement shapes, configuration partitioning, lifecycle transitions,
 and the service route table. Contract arithmetic is pinned separately
 by the migration suites, so these tests never assert a value that
@@ -13,9 +13,7 @@ import os
 import tempfile
 import unittest
 
-from app.cache_client import (
-    decode_reply, delete_command, encode_command, get_command,
-    set_command, trip_key)
+from app.cache_client import CacheClient, cell_key, trip_key
 from app.config import MigrationConfig, config_from_mapping
 from app.dual_write_router import DualWriteRouter
 from app.geo_grid_index import GeoGridIndex, bounding_box, cell_for
@@ -25,8 +23,8 @@ from app.migrate import migrate_batch, migrate_record
 from app.road_graph import RoadEdge, RoadGraph, RoadNode
 from app.seed_data import generate_routes, generate_stations
 from app.sql_store import (
-    leg_insert, partition_ddl, schema_statements, target_params,
-    target_upsert)
+    SqlStore, leg_insert, partition_ddl, schema_statements,
+    target_params, target_upsert)
 from app.target_repo import TargetTripRepo
 from app.trip_state_machine import InvalidTransition, TripStateMachine
 from app.zone_rules import transition_schedule
@@ -82,7 +80,7 @@ class GeoGridTests(unittest.TestCase):
 
 class RepoTests(unittest.TestCase):
     def test_legacy_repo_scan_and_shipment_lookup(self):
-        repo = LegacyTripRepo()
+        repo = LegacyTripRepo(store=SqlStore.memory())
         repo.put_many([
             {"trip_id": "t1", "shipment_ref": "shipment-0001", "legs": []},
             {"trip_id": "t2", "shipment_ref": "shipment-0001", "legs": []},
@@ -112,7 +110,10 @@ class RepoTests(unittest.TestCase):
             reopened_target.close()
 
     def test_dual_write_router_tracks_lifecycle(self):
-        router = DualWriteRouter(LegacyTripRepo(), TargetTripRepo())
+        router = DualWriteRouter(
+            LegacyTripRepo(store=SqlStore.memory()),
+            TargetTripRepo(store=SqlStore.memory(),
+                           cache=CacheClient.memory()))
         record = {"trip_id": "t1", "shipment_ref": "shipment-0001",
                   "legs": []}
         migrated = {"trip_id": "t1", "status": "migrated", "legs": []}
@@ -123,16 +124,42 @@ class RepoTests(unittest.TestCase):
 
 
 class CacheAndSqlTests(unittest.TestCase):
-    def test_resp_encoding_and_decoding_round_trip(self):
-        frame = encode_command("SET", "k", "v")
-        self.assertTrue(frame.startswith(b"*3\r\n$3\r\nSET\r\n"))
-        self.assertEqual(decode_reply(b"+OK\r\n"), "OK")
-        self.assertEqual(decode_reply(b":42\r\n"), 42)
-        self.assertEqual(decode_reply(b"$-1\r\n"), None)
-        self.assertEqual(decode_reply(b"*2\r\n$1\r\na\r\n:7\r\n"), ["a", 7])
-        self.assertIn(b"GET", get_command(trip_key("t1")))
-        self.assertIn(b"EX", set_command("k", "v", 60))
-        self.assertIn(b"DEL", delete_command("k"))
+    def test_cache_client_memory_backend_round_trip(self):
+        cache = CacheClient.memory()
+        self.assertTrue(cache.ping())
+        self.assertTrue(cache.setex("k", 60, "v"))
+        self.assertEqual(cache.get("k"), "v")
+        self.assertTrue(0 < cache.ttl("k") <= 60)
+        self.assertEqual(cache.sadd(cell_key("cell:1:2"), "t1", "t2"), 2)
+        self.assertEqual(cache.smembers(cell_key("cell:1:2")),
+                         {"t1", "t2"})
+        self.assertTrue(cache.expire(cell_key("cell:1:2"), 60))
+        self.assertEqual(cache.delete("k"), 1)
+        self.assertIsNone(cache.get("k"))
+        self.assertEqual(trip_key("t1"), "trip:v2:t1")
+        stats = cache.info_stats()
+        self.assertGreater(stats["total_commands_processed"], 0)
+
+    def test_sql_store_memory_backend_round_trip(self):
+        store = SqlStore.memory()
+        self.assertTrue(store.ping())
+        store.upsert_legacy({"trip_id": "t1", "shipment_ref": "s1",
+                             "legs": []})
+        self.assertEqual(store.count_legacy(), 1)
+        store.upsert_target({
+            "trip_id": "t1", "status": "migrated", "legs": [{
+                "mode": "rail", "from_lat": 41.8781, "from_lon": -87.6296,
+                "to_lat": 41.9781, "to_lon": -87.6296,
+                "depart_utc": "2026-06-01T15:00:00Z",
+                "distance_m": 11119, "fare_minor": 1000,
+                "currency": "USD", "flags": []}],
+            "fare_totals": {"USD": 1000}, "total_distance_m": 11119})
+        self.assertEqual(store.count_target(), 1)
+        self.assertEqual(len(store.leg_rows("t1")), 1)
+        store.upsert_target({"trip_id": "t2", "status": "quarantined",
+                             "reasons": ["EMPTY_LEGS"], "legs": []})
+        self.assertEqual(store.get_target("t2")["status"], "quarantined")
+        self.assertEqual(store.partition_count(), 16)
 
     def test_sql_statements_are_parameterized_and_partitioned(self):
         self.assertIn("%s", target_upsert())
@@ -144,6 +171,8 @@ class CacheAndSqlTests(unittest.TestCase):
         joined = "\n".join(statements)
         self.assertIn("PARTITION BY HASH", joined)
         self.assertIn("target_legs", joined)
+        self.assertIn("migration_checkpoints", joined)
+        self.assertIn("quarantine_trips", joined)
         params = target_params(
             {"trip_id": "t1", "status": "migrated"}, "{}", "{}")
         self.assertEqual(params[0], "t1")
@@ -182,8 +211,9 @@ class ConfigAndLifecycleTests(unittest.TestCase):
 
 class ServiceTests(unittest.TestCase):
     def setUp(self):
-        self.legacy = LegacyTripRepo()
-        self.target = TargetTripRepo()
+        self.legacy = LegacyTripRepo(store=SqlStore.memory())
+        self.target = TargetTripRepo(store=SqlStore.memory(),
+                                     cache=CacheClient.memory())
         self.service = TripService(migrate_record, migrate_batch,
                                    self.legacy, self.target)
 
@@ -198,7 +228,8 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(status, 404)
         status, _payload = self.service.handle("DELETE", "/health")
         self.assertEqual(status, 405)
-        self.assertIn(("POST", "/migrate/batch"), routes())
+        self.assertIn(("POST", "/v1/migrate/batch"), routes())
+        self.assertIn(("GET", "/v1/parity"), routes())
 
     def test_transition_schedule_covers_daylight_zones(self):
         schedule = transition_schedule(2026)

@@ -2,16 +2,23 @@
 
 The legacy store keeps one row per trip with legs as a JSON document,
 mirroring the production table that predates normalized leg storage.
-This repository offers the same access patterns offline: put, get,
-scan in stable order for backfill, and lookup by shipment reference
-for support tooling. An optional SQLite file backs the repository so
-local runs can persist between processes without a database server;
-the production deployment uses the Postgres schema in db/migrations.
+This repository is backed by app.sql_store: with PGHOST in the
+environment every put, get, and scan runs against the real
+hash-partitioned Postgres table through pg8000; with an explicit
+SqlStore.memory() it runs against the in-memory mirror for local
+unit runs; with a file path it persists through a local SQLite file
+so offline runs survive between processes.
+
+Access patterns: put, get, scan in stable trip id order for
+backfill, and lookup by shipment reference for support tooling.
 """
 
 import copy
 import json
+import os
 import sqlite3
+
+from .sql_store import SqlStore
 
 LEGACY_DDL = (
     "CREATE TABLE IF NOT EXISTS legacy_trips ("
@@ -22,32 +29,38 @@ LEGACY_DDL = (
 class LegacyTripRepo:
     """Schema v1 trip storage with stable scan order."""
 
-    def __init__(self, path=None):
-        self._records = {}
-        self._order = []
+    def __init__(self, path=None, store=None):
         self._conn = None
-        if path:
+        if store is not None:
+            self.store = store
+        elif path:
+            self.store = SqlStore.memory()
             self._conn = sqlite3.connect(path)
             self._conn.execute(LEGACY_DDL)
             self._conn.commit()
             self._load()
+        elif os.environ.get("PGHOST"):
+            self.store = SqlStore.from_env()
+        else:
+            self.store = SqlStore.memory()
+
+    @classmethod
+    def from_env(cls):
+        """Repository on the environment store: Postgres or memory."""
+        return cls(store=SqlStore.from_env())
 
     def _load(self):
         rows = self._conn.execute(
-            "SELECT trip_id, payload FROM legacy_trips ORDER BY rowid")
-        for trip_id, payload in rows:
-            self._records[trip_id] = json.loads(payload)
-            self._order.append(trip_id)
+            "SELECT payload FROM legacy_trips ORDER BY trip_id")
+        for (payload,) in rows:
+            self.store.upsert_legacy(json.loads(payload))
 
     def put(self, record):
         """Store one v1 record, replacing any record with its id."""
         trip_id = record.get("trip_id")
         if not trip_id:
             raise ValueError("legacy record needs a trip_id")
-        stored = copy.deepcopy(record)
-        if trip_id not in self._records:
-            self._order.append(trip_id)
-        self._records[trip_id] = stored
+        stored = self.store.upsert_legacy(record)
         if self._conn is not None:
             self._conn.execute(
                 "INSERT OR REPLACE INTO legacy_trips VALUES (?, ?, ?)",
@@ -66,46 +79,43 @@ class LegacyTripRepo:
 
     def get(self, trip_id):
         """Deep copy of one record, or None when absent."""
-        record = self._records.get(trip_id)
-        return copy.deepcopy(record) if record is not None else None
+        return self.store.get_legacy(trip_id)
 
     def find_by_shipment(self, shipment_ref):
         """Records carrying one shipment reference, in scan order."""
-        return [copy.deepcopy(self._records[trip_id])
-                for trip_id in self._order
-                if self._records[trip_id].get("shipment_ref") == shipment_ref]
+        return [record for record in self.store.scan_legacy()
+                if record.get("shipment_ref") == shipment_ref]
 
     def scan(self, offset=0, limit=None):
-        """Records in insertion order, windowed for backfill batches."""
-        ids = self._order[offset:]
+        """Records in stable trip id order, windowed for batches."""
+        records = self.store.scan_legacy()
+        records = records[offset:]
         if limit is not None:
-            ids = ids[:limit]
-        return [copy.deepcopy(self._records[trip_id]) for trip_id in ids]
+            records = records[:limit]
+        return records
 
     def trip_ids(self):
         """All stored trip ids in scan order."""
-        return list(self._order)
+        return [record["trip_id"] for record in self.store.scan_legacy()]
 
     def delete(self, trip_id):
         """Remove one record, returning whether it existed."""
-        if trip_id not in self._records:
-            return False
-        del self._records[trip_id]
-        self._order.remove(trip_id)
+        existed = self.store.delete_legacy(trip_id)
         if self._conn is not None:
             self._conn.execute(
                 "DELETE FROM legacy_trips WHERE trip_id = ?", (trip_id,))
             self._conn.commit()
-        return True
+        return existed
 
     def close(self):
-        """Close the backing file when one is in use."""
+        """Close backing connections when any are in use."""
         if self._conn is not None:
             self._conn.close()
             self._conn = None
+        self.store.close()
 
     def __len__(self):
-        return len(self._records)
+        return self.store.count_legacy()
 
     def __contains__(self, trip_id):
-        return trip_id in self._records
+        return self.store.get_legacy(trip_id) is not None

@@ -1,0 +1,146 @@
+[
+  {
+    "legs": [
+      {
+        "currency": "usd",
+        "depart_local": "2026-03-08 02:30",
+        "fare_amount": "12.345",
+        "from_lat_e6": 41878100,
+        "from_lon_e6": -87629600,
+        "legacy_distance": "11.1 km",
+        "mode": "rail",
+        "to_lat_e6": 41978100,
+        "to_lon_e6": -87629600,
+        "zone": "America/Chicago"
+      }
+    ],
+    "shipment_ref": "shipment-0000",
+    "trip_id": "trip-dst-gap"
+  },
+  {
+    "legs": [
+      {
+        "currency": "GBP",
+        "depart_local": "2026-10-25 01:30",
+        "fare_amount": "3.50",
+        "from_lat_e6": 51507400,
+        "from_lon_e6": -127800,
+        "legacy_distance": "5.6 km",
+        "mode": "bus",
+        "to_lat_e6": 51557400,
+        "to_lon_e6": -127800,
+        "zone": "Europe/London"
+      }
+    ],
+    "shipment_ref": "shipment-0001",
+    "trip_id": "trip-dst-fold"
+  },
+  {
+    "legs": [
+      {
+        "currency": "USD",
+        "depart_local": "2026-06-07 06:15",
+        "fare_amount": "20.69",
+        "from_lat_e6": 41878100,
+        "from_lon_e6": -87629600,
+        "legacy_distance": "472 m",
+        "mode": "rail",
+        "to_lat_e6": 41908332,
+        "to_lon_e6": -87650580,
+        "zone": "America/Chicago"
+      }
+    ],
+    "shipment_ref": "shipment-0002",
+    "trip_id": "trip-0000"
+  },
+  {
+    "legs": [
+      {
+        "currency": "USD",
+        "depart_local": "2026-06-11 17:00",
+        "fare_amount": "34.92",
+        "from_lat_e6": 40712800,
+        "from_lon_e6": -74006000,
+        "legacy_distance": "916 m",
+        "mode": "bus",
+        "to_lat_e6": 40681101,
+        "to_lon_e6": -74040213,
+        "zone": "America/New_York"
+      },
+      {
+        "currency": "USD",
+        "depart_local": "2026-06-26 18:45",
+        "fare_amount": "16.01",
+        "from_lat_e6": 40712800,
+        "from_lon_e6": -74006000,
+        "legacy_distance": "2462 m",
+        "mode": "walk",
+        "to_lat_e6": 40696482,
+        "to_lon_e6": -73977657,
+        "zone": "America/New_York"
+      }
+    ],
+    "shipment_ref": "shipment-0003",
+    "trip_id": "trip-0001"
+  },
+  {
+    "legs": [
+      {
+        "currency": "GBP",
+        "depart_local": "2026-06-13 05:45",
+        "fare_amount": "15.25",
+        "from_lat_e6": 51507400,
+        "from_lon_e6": -127800,
+        "legacy_distance": "2667 m",
+        "mode": "walk",
+        "to_lat_e6": 51542489,
+        "to_lon_e6": -119525,
+        "zone": "Europe/London"
+      },
+      {
+        "currency": "GBP",
+        "depart_local": "2026-06-08 21:30",
+        "fare_amount": "32.20",
+        "from_lat_e6": 51507400,
+        "from_lon_e6": -127800,
+        "legacy_distance": "488 m",
+        "mode": "tram",
+        "to_lat_e6": 51484939,
+        "to_lon_e6": -106603,
+        "zone": "Europe/London"
+      },
+      {
+        "currency": "GBP",
+        "depart_local": "2026-06-14 21:45",
+        "fare_amount": "40.89",
+        "from_lat_e6": 51507400,
+        "from_lon_e6": -127800,
+        "legacy_distance": "1220 m",
+        "mode": "bike",
+        "to_lat_e6": 51545304,
+        "to_lon_e6": -111330,
+        "zone": "Europe/London"
+      }
+    ],
+    "shipment_ref": "shipment-0004",
+    "trip_id": "trip-0002"
+  },
+  {
+    "legs": [
+      {
+        "currency": "CNY",
+        "depart_local": "2026-06-15 08:15",
+        "fare_amount": "9.21",
+        "from_lat_e6": 31230400,
+        "from_lon_e6": 121473700,
+        "legacy_distance": "6725 m",
+        "mode": "tram",
+        "to_lat_e6": 31195591,
+        "to_lon_e6": 121500398,
+        "zone": "Asia/Shanghai"
+      }
+    ],
+    "shipment_ref": "shipment-0005",
+    "trip_id": "trip-0003"
+  }
+]

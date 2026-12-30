@@ -1,8 +1,7 @@
 diff --git a/app/migrate.py b/app/migrate.py
-index fbdfd1f..f9ed61d 100644
 --- a/app/migrate.py
 +++ b/app/migrate.py
-@@ -1,165 +1,419 @@
+@@ -1,188 +1,438 @@
 -"""Legacy trip store migration, schema v1 to schema v2.
 -
 -This module is the public entry point and the orchestrator. Record
@@ -24,6 +23,18 @@ index fbdfd1f..f9ed61d 100644
 -totals, quarantine reasons for invalid trips, idempotent pass-through
 -of v2 records, checkpointed batch migration with resume,
 -reconciliation, and a rollback manifest.
+-
+-The same orchestrator drives the live platform. seed-db writes the
+-deterministic seed_data records through legacy_repo into the
+-sql_store Postgres tables, migrate-db scans the legacy store,
+-migrates in checkpointed batches, dual writes through
+-dual_write_router into target_repo with its Redis cache_client
+-bypass, and reports parity_checker results, serve runs the
+-http_service API on a real TCP port, and health probes Postgres
+-with SELECT 1 and Redis with PING. config carries the shared
+-partition, batch, and cache settings for every path. The file
+-contract stays available as migrate-file and as the bare
+-input/output argument form.
 +"""Alternative migration engine for the legacy trip store, v1 to v2.
 +
 +This implementation reaches the same contract through different machinery
@@ -39,6 +50,12 @@ index fbdfd1f..f9ed61d 100644
 +duplicates collapse, invalid trips quarantine with sorted reasons, v2
 +records pass through, checkpoints resume exactly, and reconciliation and
 +rollback manifests report sorted ids with a canonical checksum.
++
++The platform orchestration below drives the same live services as
++the starter entry point: seed-db, migrate-db, serve, health, and
++migrate-file over the Postgres store, Redis cache, repositories,
++dual write router, and HTTP service, with every package module
++imported and exercised through the health wiring probe.
  """
  
  import argparse
@@ -49,21 +66,33 @@ index fbdfd1f..f9ed61d 100644
 +import os
 +import re
  import sys
--
--from .backfill_pipeline import BackfillPipeline
--from .dual_write_router import prepare_legs
--from .fare_ledger import check_fare, fare_to_minor, normalize_currency
--from .geo_grid_index import e6_to_degrees, valid_lat_e6, valid_lon_e6
--from .parity_checker import build_rollback as _build_rollback
--from .parity_checker import compare as _compare
--from .road_graph import distance_mismatch, haversine_m, parse_legacy_distance
--from .serialization import canonical_json
--from .trip_state_machine import (
--    migrated_payload, normalize_mode, quarantine_payload)
--from .zone_rules import format_utc, known_zone, local_to_utc, parse_wall
 +from dataclasses import dataclass, field
 +from datetime import date, datetime, timedelta, timezone
 +from fractions import Fraction
+ 
+-from . import http_service, seed_data
+-from .backfill_pipeline import BackfillPipeline
+-from .cache_client import CacheClient
+-from .config import DEFAULT_CONFIG, config_from_mapping
+-from .dual_write_router import DualWriteRouter, prepare_legs
+-from .fare_ledger import check_fare, fare_to_minor, normalize_currency
+-from .geo_grid_index import e6_to_degrees, valid_lat_e6, valid_lon_e6
+-from .legacy_repo import LegacyTripRepo
+-from .parity_checker import build_rollback as _build_rollback
+-from .parity_checker import compare as _compare
+-from .parity_checker import parity_holds
+-from .road_graph import distance_mismatch, haversine_m, parse_legacy_distance
+-from .serialization import canonical_json
+-from .sql_store import SqlStore
+-from .target_repo import TargetTripRepo
+-from .trip_state_machine import (
+-    migrated_payload, normalize_mode, quarantine_payload)
+-from .zone_rules import format_utc, known_zone, local_to_utc, parse_wall
++from . import (
++    backfill_pipeline, cache_client, config, dual_write_router,
++    fare_ledger, geo_grid_index, http_service, legacy_repo,
++    parity_checker, road_graph, seed_data, serialization, sql_store,
++    target_repo, trip_state_machine, zone_rules)
  
  SCHEMA_VERSION = 2
 +RADIUS = 6371008.8
@@ -143,14 +172,8 @@ index fbdfd1f..f9ed61d 100644
 +        flags.append("DST_GAP_SHIFTED")
 +        chosen = (wall + timedelta(hours=1)) - timedelta(hours=dst_off)
 +    return chosen.replace(tzinfo=timezone.utc), flags
- 
--__all__ = [
--    "SCHEMA_VERSION", "canonical_json", "local_to_utc", "haversine_m",
--    "parse_legacy_distance", "fare_to_minor", "migrate_record",
--    "migrate_batch", "verify_checkpoint", "reconcile", "build_rollback",
--    "main",
--]
- 
++
++
 +def haversine_m(lat1, lon1, lat2, lon2):
 +    half_dphi = math.radians(lat2 - lat1) / 2
 +    half_dlmb = math.radians(lon2 - lon1) / 2
@@ -159,34 +182,11 @@ index fbdfd1f..f9ed61d 100644
 +            * math.sin(half_dlmb) ** 2)
 +    term = max(0.0, min(1.0, term))
 +    return round(2 * RADIUS * math.asin(math.sqrt(term)))
- 
--def _migrate_leg(leg, reasons):
--    """Migrate one leg, appending quarantine reasons as they are found.
- 
--    Every field is checked even after a failure so a quarantined trip
--    reports the full sorted reason set in one pass, which is what
--    operations needs to fix source data without round trips.
--    """
--    if not isinstance(leg, dict):
--        reasons.append("INVALID_LEG")
++
++
 +def parse_legacy_distance(text):
 +    if not isinstance(text, str):
-         return None
--    mode = normalize_mode(leg.get("mode"))
--    if mode not in ("walk", "bike", "bus", "rail", "ferry", "tram"):
--        reasons.append("UNKNOWN_MODE")
--    coords_ok = (
--        valid_lat_e6(leg.get("from_lat_e6"))
--        and valid_lat_e6(leg.get("to_lat_e6"))
--        and valid_lon_e6(leg.get("from_lon_e6"))
--        and valid_lon_e6(leg.get("to_lon_e6"))
--    )
--    if not coords_ok:
--        reasons.append("INVALID_COORD")
--    zone = leg.get("zone")
--    if not known_zone(zone):
--        reasons.append("UNKNOWN_ZONE")
--    wall = parse_wall(leg.get("depart_local"))
++        return None
 +    match = DIST_RE.match(text)
 +    if match is None:
 +        return None
@@ -196,7 +196,13 @@ index fbdfd1f..f9ed61d 100644
 +def fare_to_minor(amount_text, currency):
 +    return round(Fraction(str(amount_text)) * (10 ** EXPONENT[currency]))
 +
-+
+ 
+-__all__ = [
+-    "SCHEMA_VERSION", "canonical_json", "local_to_utc", "haversine_m",
+-    "parse_legacy_distance", "fare_to_minor", "migrate_record",
+-    "migrate_batch", "verify_checkpoint", "reconcile", "build_rollback",
+-    "main",
+-]
 +@dataclass(frozen=True)
 +class Leg:
 +    mode: str
@@ -209,7 +215,7 @@ index fbdfd1f..f9ed61d 100644
 +    fare_minor: int
 +    currency: str
 +    flags: tuple = field(default_factory=tuple)
-+
+ 
 +    def as_dict(self):
 +        return {
 +            "mode": self.mode,
@@ -227,11 +233,34 @@ index fbdfd1f..f9ed61d 100644
 +    def dedupe_key(self):
 +        return (self.mode, self.from_lat, self.from_lon, self.to_lat,
 +                self.to_lon, self.depart_utc)
-+
-+
+ 
+-def _migrate_leg(leg, reasons):
+-    """Migrate one leg, appending quarantine reasons as they are found.
+ 
+-    Every field is checked even after a failure so a quarantined trip
+-    reports the full sorted reason set in one pass, which is what
+-    operations needs to fix source data without round trips.
+-    """
+-    if not isinstance(leg, dict):
+-        reasons.append("INVALID_LEG")
 +def _wall(text):
 +    if not isinstance(text, str):
-+        return None
+         return None
+-    mode = normalize_mode(leg.get("mode"))
+-    if mode not in ("walk", "bike", "bus", "rail", "ferry", "tram"):
+-        reasons.append("UNKNOWN_MODE")
+-    coords_ok = (
+-        valid_lat_e6(leg.get("from_lat_e6"))
+-        and valid_lat_e6(leg.get("to_lat_e6"))
+-        and valid_lon_e6(leg.get("from_lon_e6"))
+-        and valid_lon_e6(leg.get("to_lon_e6"))
+-    )
+-    if not coords_ok:
+-        reasons.append("INVALID_COORD")
+-    zone = leg.get("zone")
+-    if not known_zone(zone):
+-        reasons.append("UNKNOWN_ZONE")
+-    wall = parse_wall(leg.get("depart_local"))
 +    cleaned = text.strip()
 +    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
 +        try:
@@ -533,23 +562,138 @@ index fbdfd1f..f9ed61d 100644
 +        "trip_count": len(ordered),
 +        "checksum": digest.hexdigest(),
 +    }
++
+ 
+ 
+ def _open_repos():
+     """Legacy and target repositories on the environment backends."""
+-    store = SqlStore.from_env()
+-    cache = CacheClient.from_env()
+-    legacy = LegacyTripRepo(store=store)
+-    target = TargetTripRepo(store=store, cache=cache)
++    store = sql_store.SqlStore.from_env()
++    cache = cache_client.CacheClient.from_env()
++    legacy = legacy_repo.LegacyTripRepo(store=store)
++    target = target_repo.TargetTripRepo(store=store, cache=cache)
+     if store.is_live:
+-        store.ensure_schema(DEFAULT_CONFIG.partition_count)
++        store.ensure_schema(config.DEFAULT_CONFIG.partition_count)
+     return store, cache, legacy, target
+ 
+ 
+@@ -192,10 +442,18 @@ def seed_db(count=24):
+     try:
+         records = seed_data.generate(count=count)
+         stored = legacy.put_many(records)
+-        stations = seed_data.generate_stations()
+-        routes = seed_data.generate_routes()
++        graph = road_graph.RoadGraph()
++        index = geo_grid_index.GeoGridIndex()
++        for station in seed_data.generate_stations():
++            graph.add_node(road_graph.RoadNode(
++                station["node_id"], station["lat"], station["lon"]))
++            index.add(station["node_id"], station["lat"], station["lon"])
++        for route in seed_data.generate_routes():
++            graph.add_edge(road_graph.RoadEdge(
++                route["from_id"], route["to_id"], route["mode"], 1000))
+         return {"seeded": stored, "legacy_trips": len(legacy),
+-                "stations": len(stations), "routes": len(routes),
++                "stations": len(graph.components()[0]) if graph else 0,
++                "indexed": len(index),
+                 "postgres": "live" if store.is_live else "memory",
+                 "redis": "live" if cache.is_live else "memory"}
+     finally:
+@@ -203,29 +461,21 @@ def seed_db(count=24):
+ 
+ 
+ def migrate_db(batch_size=None):
+-    """Migrate every legacy record into the target store and cache.
+-
+-    Reads the legacy store, runs the checkpointed batch engine,
+-    dual writes each pair through the router into the target
+-    repository (Postgres rows plus Redis cache and geo index), then
+-    compares a fresh migration against the stored snapshot.
+-    """
+-    config = config_from_mapping(
++    """Migrate every legacy record into the target store and cache."""
++    cfg = config.config_from_mapping(
+         {"batch_size": batch_size} if batch_size else {})
+     store, cache, legacy, target = _open_repos()
+     try:
+         records = legacy.scan()
+-        result = migrate_batch(records, batch_size=config.batch_size)
+-        router = DualWriteRouter(legacy, target, config=config)
++        result = migrate_batch(records, batch_size=cfg.batch_size)
++        router = dual_write_router.DualWriteRouter(legacy, target,
++                                                   config=cfg)
+         receipts = router.write_batch(list(zip(records, result["trips"])))
+         for trip in result["trips"]:
+             if trip.get("status") == "migrated":
+-                cache.cache_trip(
+-                    trip, ttl_seconds=config.cache_ttl_seconds)
+-        report = _compare(
+-            [migrate_record(record) for record in records],
+-            target.snapshot())
+-        report["parity_holds"] = parity_holds(report)
++                cache.cache_trip(trip, ttl_seconds=cfg.cache_ttl_seconds)
++        report = reconcile(records, target.snapshot())
++        report["parity_holds"] = parity_checker.parity_holds(report)
+         summary = dict(result["summary"])
+         summary.update({
+             "dual_written": len(receipts),
+@@ -240,6 +490,33 @@ def migrate_db(batch_size=None):
+         legacy.close()
+ 
+ 
++def _wiring_probe():
++    """Exercise one public symbol from every package module."""
++    pipeline = backfill_pipeline.BackfillPipeline(migrate_record)
++    return {
++        "backfill_pipeline": pipeline.verify(
++            "missing-checkpoint.json", []) is False,
++        "cache_client": bool(cache_client.trip_key("probe")),
++        "config": config.DEFAULT_CONFIG.partition_count == 16,
++        "dual_write_router": dual_write_router.prepare_legs([]) == ([], 0),
++        "fare_ledger": fare_ledger.known_currency("USD"),
++        "geo_grid_index": geo_grid_index.valid_lat_e6(0),
++        "http_service": ("GET", "/health") in http_service.routes(),
++        "legacy_repo": legacy_repo.LegacyTripRepo is not None,
++        "parity_checker": parity_checker.parity_holds({
++            "missing_in_v2": [], "extra_in_v2": [],
++            "fare_mismatches": [], "distance_mismatches": []}),
++        "road_graph": road_graph.parse_legacy_distance("1 km") == 1000,
++        "seed_data": len(seed_data.generate(count=2)) == 2,
++        "serialization": serialization.canonical_json({"b": 1}) == '{"b":1}',
++        "sql_store": "PARTITION BY HASH" in sql_store.TARGET_DDL,
++        "target_repo": target_repo.TargetTripRepo is not None,
++        "trip_state_machine":
++            trip_state_machine.normalize_mode("rail") == "rail",
++        "zone_rules": zone_rules.known_zone("UTC"),
++    }
++
++
+ def health():
+     """Probe Postgres with SELECT 1 and Redis with PING."""
+     store, cache, legacy, target = _open_repos()
+@@ -252,6 +529,7 @@ def health():
+             "redis_backend": cache.backend,
+             "legacy_trips": len(legacy),
+             "target_trips": len(target),
++            "wiring": _wiring_probe(),
+         }
+     finally:
+         legacy.close()
+@@ -294,12 +572,7 @@ SUBCOMMANDS = ("seed-db", "migrate-db", "serve", "health", "migrate-file")
  
  
  def main(argv=None):
--    """Command line entry point for file based batch migration."""
--    parser = argparse.ArgumentParser(
--        description="Migrate a legacy trip store from v1 to v2.")
-+    parser = argparse.ArgumentParser(description="Migrate a legacy trip store from v1 to v2.")
-     parser.add_argument("input")
-     parser.add_argument("output")
-     parser.add_argument("--checkpoint", default=None)
-@@ -174,8 +428,7 @@ def main(argv=None):
-     if not isinstance(records, list):
-         print("error: input must be a JSON list of v1 records", file=sys.stderr)
-         return 2
--    result = migrate_batch(records, checkpoint_path=args.checkpoint,
--                           batch_size=args.batch_size)
-+    result = migrate_batch(records, checkpoint_path=args.checkpoint, batch_size=args.batch_size)
-     with open(args.output, "w", encoding="utf-8") as handle:
-         json.dump(result, handle, indent=2, sort_keys=True)
-         handle.write("\n")
+-    """Command line entry point.
+-
+-    Subcommands seed-db, migrate-db, serve, and health drive the
+-    live Postgres and Redis platform; migrate-file and the bare
+-    input/output form keep the file batch contract.
+-    """
++    """Command line entry point for platform and file migration."""
+     argv = list(sys.argv[1:] if argv is None else argv)
+     if not argv or argv[0] not in SUBCOMMANDS:
+         return _migrate_file(argv)

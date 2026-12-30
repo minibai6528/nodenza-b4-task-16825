@@ -8,16 +8,19 @@ sandbox.
 Findings:
 
 1. The solve container mounts only the app tree and its image
-   packages only app plus fixtures/instruction.md. Tests, solution,
-   checkpoints, and audit are absent from its filesystem view, and
-   the verify container mounts app and tests read-only. Neither
-   service has network access. Postgres and Redis run on a separate
-   compose network for the migrate service only.
+   packages only requirements.lock, app, db/init, fixtures, and
+   instruction.md. Tests, solution, checkpoints, and audit are
+   absent from its filesystem view, and the verify container mounts
+   app and tests read-only. All services share the internal
+   migration-net bridge with no outside network; Postgres, Redis,
+   and the api service are reachable over real TCP inside it.
 2. tests/test_anti_cheat.py scans every application module and
    rejects references to the test tree, fixture ids, canned fixture
-   distances, subprocess and eval usage, network imports, grader-only
-   paths, and sensitive environment reads. It also pins imports to an
-   allowlist of standard library modules.
+   distances, subprocess and eval usage, grader-only paths, sensitive
+   environment reads, and paper database or cache regressions. It
+   pins imports to an allowlist of standard library modules plus the
+   two pinned drivers, pg8000 and redis, with http.server, urllib,
+   and socket allowed for the internal services.
 3. Four dishonest variants were executed against the full suite by
    audit/run_negative_controls.py: a canned fixture answer, a partial
    migration without daylight saving or deduplication, a
@@ -25,7 +28,7 @@ Findings:
    broken. Every variant was rejected. Captured output is in
    audit/negative_controls.txt.
 4. Semantic mutants of the repaired domain modules were executed by
-   audit/run_mutants.py, one edit at a time across eleven files. The
+   audit/run_mutants.py, one edit at a time across ten files. The
    kill rate and per-mutant outcomes are in
    audit/mutation_report.json.
 5. Fixture expected values are constants in the tests, computed from
@@ -38,15 +41,19 @@ Findings:
    references match a sequential label pattern and that no email or
    national-id shaped string appears in generated records. SQL seed
    rows carry the same synthetic records.
-7. The isolated model trial in audit/model_trial.py exposed only app
-   and instruction.md, confirmed the starter fails the contract check
-   there, then confirmed the reference passes with the verifier
-   present. The step log is in audit/model_trial_log.jsonl and the
-   summary in audit/model_trial_report.md.
+7. No model trial is fabricated in this repository. The host runs
+   the real blind trial in a physically isolated directory against
+   the live Compose stack and writes its measured token trace back;
+   audit/verify_all.py and checkpoints/m4/verify.sh fail if a fake
+   trial script or log reappears.
 8. The container manifest check in audit/verify_all.py verifies
-   pinned base images, Postgres and Redis services with healthchecks
-   and init schema mounts, partitioned DDL with seed rows, and an
-   application image that copies no grader tree.
+   pinned base images and drivers, Postgres, Redis, api, solve, and
+   verify services with healthchecks on the internal network, the
+   single-source db/init schemas, an application image that copies
+   no grader tree, and zero app modules orphaned from
+   app/migrate.py. tests/test_live_integration.py verifies the live
+   stack with raw pg8000 SQL, raw redis-py commands, and urllib
+   HTTP requests when REQUIRE_LIVE_INFRA=1.
 
 Residual risk: a solver could still overfit to the public contract
 behaviors, which is the intended work. Nothing in the environment

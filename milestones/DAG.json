@@ -6,7 +6,6 @@
       "depends_on": [],
       "deliverables": [
         "instruction.md",
-        "fixtures/instruction.md",
         "app/migrate.py",
         "app/road_graph.py",
         "app/geo_grid_index.py",
@@ -22,37 +21,47 @@
         "app/sql_store.py",
         "app/cache_client.py",
         "app/seed_data.py",
-        "db/migrations/001_legacy_schema.sql",
-        "db/migrations/002_target_schema.sql",
-        "db/seed.sql",
         "docker-compose.yml",
         "Dockerfile",
         "tests/test_migration.py",
-        "tests/test_platform_modules.py"
+        "tests/test_platform_modules.py",
+        "fixtures/sample_records.json",
+        "db/init/001_legacy_schema.sql",
+        "db/init/002_target_schema.sql",
+        "db/init/003_seed.sql",
+        "requirements.lock",
+        "tests/test_live_integration.py",
+        "checkpoints/m1/verify.sh"
       ],
       "checkpoint": "checkpoints/m1",
-      "acceptance": "Fixture values are pinned before repair, the starter carries at least ten coupled business modules and 42000 source bytes, and compose defines pinned Postgres and Redis services with partitioned schemas and seed rows."
+      "acceptance": "Fixture values are pinned before repair, the starter carries 17 coupled modules reachable from app/migrate.py with zero orphans, and compose defines pinned Postgres 16.4, Redis 7.2, api, solve, and verify services on an internal network with partitioned schemas and seed rows."
     },
     {
       "id": "M2",
       "title": "Reference and alternative engines",
-      "depends_on": ["M1"],
+      "depends_on": [
+        "M1"
+      ],
       "deliverables": [
         "solution/reference.patch",
         "solution/alt_impl.patch",
-        "solution/solve.sh"
+        "solution/solve.sh",
+        "checkpoints/m2/verify.sh"
       ],
       "checkpoint": "checkpoints/m2",
-      "acceptance": "Nop fails the 55 test suite, the reference repair across eleven modules passes, and the alternative self-contained engine passes from a clean starter through ALT=1."
+      "acceptance": "Nop fails the 61 test suite offline and live, the reference repair across ten modules passes, and the alternative self-contained engine passes from a clean starter through ALT=1."
     },
     {
       "id": "M3",
       "title": "Batch safety and reconciliation",
-      "depends_on": ["M2"],
+      "depends_on": [
+        "M2"
+      ],
       "deliverables": [
         "tests/test_batch_reconcile.py",
         "checkpoint resume behavior",
-        "reconcile and rollback behavior"
+        "reconcile and rollback behavior",
+        "checkpoints/m3/verify.sh"
       ],
       "checkpoint": "checkpoints/m3",
       "acceptance": "Resume equals uninterrupted output, input digest mismatch raises, tampering is detected, reconciliation buckets and rollback checksum match contract formulas."
@@ -60,17 +69,20 @@
     {
       "id": "M4",
       "title": "Audit, integrity, and provenance",
-      "depends_on": ["M3"],
+      "depends_on": [
+        "M3"
+      ],
       "deliverables": [
         "audit/run_mutants.py",
         "audit/run_negative_controls.py",
         "audit/verify_all.py",
         "tests/test_anti_cheat.py",
         "LICENSE_AND_PROVENANCE.md",
-        "audit/verify_all.sh"
+        "audit/verify_all.sh",
+        "checkpoints/m4/verify.sh"
       ],
       "checkpoint": "checkpoints/m4",
-      "acceptance": "At least 28 mutants run with kill rate at or above 88 percent, four negative controls are rejected, container manifest checks pass, SPDX inventory shows zero copyleft, and SHA256SUMS verifies."
+      "acceptance": "At least 30 mutants run with kill rate at or above 95 percent, four negative controls are rejected, container manifest checks pass with zero orphan modules, SPDX inventory shows zero copyleft with the two pinned permissive drivers declared, and SHA256SUMS verifies."
     }
   ]
 }

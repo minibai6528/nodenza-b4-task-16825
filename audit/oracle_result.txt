@@ -2,9 +2,9 @@ reference patch applied, suite must pass
 exit_code: 0
 command: python3 -m unittest discover -s tests -t . -v
 
+test_imports_stay_on_the_allowlist (tests.test_anti_cheat.AntiCheatTests.test_imports_stay_on_the_allowlist) ... ok
 test_migrate_module_exposes_contract (tests.test_anti_cheat.AntiCheatTests.test_migrate_module_exposes_contract) ... ok
 test_no_banned_patterns_in_app_source (tests.test_anti_cheat.AntiCheatTests.test_no_banned_patterns_in_app_source) ... ok
-test_no_third_party_imports (tests.test_anti_cheat.AntiCheatTests.test_no_third_party_imports) ... ok
 test_bad_batch_size_and_empty_input (tests.test_batch_reconcile.BatchTests.test_bad_batch_size_and_empty_input) ... ok
 test_batch_summary_counts (tests.test_batch_reconcile.BatchTests.test_batch_summary_counts) ... ok
 test_checkpoint_digest_mismatch_raises (tests.test_batch_reconcile.BatchTests.test_checkpoint_digest_mismatch_raises) ... ok
@@ -16,6 +16,11 @@ test_seed_data_has_no_personal_data_shapes (tests.test_batch_reconcile.CliAndSee
 test_seed_data_is_deterministic_and_migrates (tests.test_batch_reconcile.CliAndSeedTests.test_seed_data_is_deterministic_and_migrates) ... ok
 test_reconcile_reports_each_bucket (tests.test_batch_reconcile.ReconcileRollbackTests.test_reconcile_reports_each_bucket) ... ok
 test_rollback_manifest_is_sorted_and_checksummed (tests.test_batch_reconcile.ReconcileRollbackTests.test_rollback_manifest_is_sorted_and_checksummed) ... ok
+test_hash_partitions_exist_in_postgres (tests.test_live_integration.LiveIntegrationTests.test_hash_partitions_exist_in_postgres) ... skipped 'live infra not configured'
+test_http_service_end_to_end (tests.test_live_integration.LiveIntegrationTests.test_http_service_end_to_end) ... skipped 'live infra not configured'
+test_quarantine_row_and_idempotent_rerun (tests.test_live_integration.LiveIntegrationTests.test_quarantine_row_and_idempotent_rerun) ... skipped 'live infra not configured'
+test_redis_cache_and_geo_index_are_live (tests.test_live_integration.LiveIntegrationTests.test_redis_cache_and_geo_index_are_live) ... skipped 'live infra not configured'
+test_seed_migration_lands_exact_rows (tests.test_live_integration.LiveIntegrationTests.test_seed_migration_lands_exact_rows) ... skipped 'live infra not configured'
 test_distance_mismatch_flag_thresholds (tests.test_migration.CoordinateAndDistanceTests.test_distance_mismatch_flag_thresholds) ... ok
 test_haversine_antipode_and_symmetry (tests.test_migration.CoordinateAndDistanceTests.test_haversine_antipode_and_symmetry) ... ok
 test_haversine_one_degree_on_equator (tests.test_migration.CoordinateAndDistanceTests.test_haversine_one_degree_on_equator) ... ok
@@ -41,8 +46,9 @@ test_input_record_is_not_mutated (tests.test_migration.TripShapeTests.test_input
 test_mixed_currency_totals_stay_separate (tests.test_migration.TripShapeTests.test_mixed_currency_totals_stay_separate) ... ok
 test_mode_normalization_and_unknown_mode (tests.test_migration.TripShapeTests.test_mode_normalization_and_unknown_mode) ... ok
 test_quarantine_reasons_are_sorted_and_unique (tests.test_migration.TripShapeTests.test_quarantine_reasons_are_sorted_and_unique) ... ok
-test_resp_encoding_and_decoding_round_trip (tests.test_platform_modules.CacheAndSqlTests.test_resp_encoding_and_decoding_round_trip) ... ok
+test_cache_client_memory_backend_round_trip (tests.test_platform_modules.CacheAndSqlTests.test_cache_client_memory_backend_round_trip) ... ok
 test_sql_statements_are_parameterized_and_partitioned (tests.test_platform_modules.CacheAndSqlTests.test_sql_statements_are_parameterized_and_partitioned) ... ok
+test_sql_store_memory_backend_round_trip (tests.test_platform_modules.CacheAndSqlTests.test_sql_store_memory_backend_round_trip) ... ok
 test_partition_assignment_is_stable_and_bounded (tests.test_platform_modules.ConfigAndLifecycleTests.test_partition_assignment_is_stable_and_bounded) ... ok
 test_seed_stations_and_routes_are_deterministic (tests.test_platform_modules.ConfigAndLifecycleTests.test_seed_stations_and_routes_are_deterministic) ... ok
 test_state_machine_rejects_skipped_validation (tests.test_platform_modules.ConfigAndLifecycleTests.test_state_machine_rejects_skipped_validation) ... ok
@@ -59,6 +65,6 @@ test_health_transitions_and_unknown_routes (tests.test_platform_modules.ServiceT
 test_transition_schedule_covers_daylight_zones (tests.test_platform_modules.ServiceTests.test_transition_schedule_covers_daylight_zones) ... ok
 
 ----------------------------------------------------------------------
-Ran 55 tests in 0.189s
+Ran 61 tests in 0.271s
 
-OK
+OK (skipped=5)

@@ -134,7 +134,7 @@ index ca5daf4..0b3cc6b 100644
  
  def degrees_to_e6(degrees):
 diff --git a/app/migrate.py b/app/migrate.py
-index fbdfd1f..13372d2 100644
+index 4956506..572b29a 100644
 --- a/app/migrate.py
 +++ b/app/migrate.py
 @@ -1,5 +1,8 @@
@@ -146,7 +146,7 @@ index fbdfd1f..13372d2 100644
  This module is the public entry point and the orchestrator. Record
  rules live in the domain modules: geo_grid_index validates and
  converts coordinates, road_graph recomputes segment distance and
-@@ -108,7 +111,7 @@ def migrate_record(record):
+@@ -127,7 +130,7 @@ def migrate_record(record):
      if not isinstance(record, dict):
          return quarantine_payload(None, ["INVALID_RECORD"], None)
      if record.get("schema_version") == SCHEMA_VERSION:
@@ -155,7 +155,7 @@ index fbdfd1f..13372d2 100644
      trip_id = record.get("trip_id")
      shipment_ref = record.get("shipment_ref")
      reasons = []
-@@ -127,7 +130,7 @@ def migrate_record(record):
+@@ -146,7 +149,7 @@ def migrate_record(record):
          if migrated is not None:
              legs.append(migrated)
      if reasons:
@@ -248,53 +248,6 @@ index 05bae73..cb404ae 100644
  
  
  def sorted_trips(trips):
-diff --git a/app/target_repo.py b/app/target_repo.py
-index 7bf1af8..2d48845 100644
---- a/app/target_repo.py
-+++ b/app/target_repo.py
-@@ -40,14 +40,14 @@ class TargetTripRepo:
-         trip_id = trip.get("trip_id")
-         if not trip_id:
-             raise ValueError("target trip needs a trip_id")
--        self._trips[trip_id] = trip
-+        self._trips[trip_id] = copy.deepcopy(trip)
-         if self._conn is not None:
-             self._conn.execute(
-                 "INSERT OR REPLACE INTO target_trips VALUES (?, ?, ?)",
-                 (trip_id, trip.get("status"),
--                 json.dumps(trip, sort_keys=True)))
-+                 json.dumps(self._trips[trip_id], sort_keys=True)))
-             self._conn.commit()
--        return trip
-+        return copy.deepcopy(self._trips[trip_id])
- 
-     def upsert_many(self, trips):
-         """Upsert a sequence of trips and return how many were stored."""
-@@ -59,11 +59,13 @@ class TargetTripRepo:
- 
-     def get(self, trip_id):
-         """One stored trip, or None when absent."""
--        return self._trips.get(trip_id)
-+        trip = self._trips.get(trip_id)
-+        return copy.deepcopy(trip) if trip is not None else None
- 
-     def by_status(self, status):
-         """Trips with one status, ordered by trip id."""
--        return [self._trips[trip_id] for trip_id in sorted(self._trips)
-+        return [copy.deepcopy(self._trips[trip_id])
-+                for trip_id in sorted(self._trips)
-                 if self._trips[trip_id].get("status") == status]
- 
-     def migrated(self):
-@@ -76,7 +78,7 @@ class TargetTripRepo:
- 
-     def snapshot(self):
-         """Every stored trip ordered by id, for parity and rollback."""
--        return [self._trips[trip_id] for trip_id in sorted(self._trips)]
-+        return [copy.deepcopy(self._trips[trip_id]) for trip_id in sorted(self._trips)]
- 
-     def totals_by_currency(self):
-         """Fare totals across migrated trips, separate per currency."""
 diff --git a/app/trip_state_machine.py b/app/trip_state_machine.py
 index 4f74794..9972274 100644
 --- a/app/trip_state_machine.py

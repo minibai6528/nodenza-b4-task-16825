@@ -6,13 +6,16 @@ to repair the migration across the `app/` package so that every
 behavior below holds exactly. The starter is a working multi-module
 legacy system, not a stub: road graph, geo grid index, zone rules,
 fare ledger, trip state machine, legacy and target repositories, dual
-write router, backfill pipeline, parity checker, cache encoding, SQL
-store, and service handlers are wired together through
-`app/migrate.py`. The defects are real coupling defects inside those
-modules, so a fix in one module must keep the others honest. The
-verifier checks behavior only, with fixed synthetic fixtures, offline,
-and with no network access. Keep the public function signatures in
-`app/migrate.py`; internals may move between modules.
+write router, backfill pipeline, parity checker, a Redis cache
+client, a Postgres SQL store, seed data, configuration, and an HTTP
+service are wired together through `app/migrate.py`, which imports
+and calls every module in the package. The defects are real coupling
+defects inside those modules, so a fix in one module must keep the
+others honest. The verifier checks behavior with fixed synthetic
+fixtures, both offline against the in-memory backends and live
+against real Postgres, Redis, and HTTP services on an internal
+container network with no outside access. Keep the public function
+signatures in `app/migrate.py`; internals may move between modules.
 
 ## Input shape, schema v1
 
@@ -100,21 +103,76 @@ with optional seconds, a named `zone`, a decimal fare string in
 
 ## Environment
 
-The offline environment is defined by `Dockerfile` and
-`docker-compose.yml`. The application image packages only the starter
-`app/` tree and `fixtures/instruction.md`. Postgres 16 and Redis 7.2
-services carry the partitioned legacy and target schemas from
-`db/migrations/` with synthetic seed rows from `db/seed.sql`, applied
-through `db/init/` on first start. Local verification needs neither
-service: the standard library repositories and pure protocol encoding
-mirror the same contracts, and no database driver is required.
+The environment is defined by `Dockerfile`, `docker-compose.yml`,
+and `requirements.lock`. The application image installs the pinned
+permissive drivers `pg8000==1.31.2` (BSD-3-Clause) and
+`redis==5.2.1` (MIT), and packages only `requirements.lock`, the
+starter `app/` tree, `db/init/`, `fixtures/`, and this instruction.
+Compose runs five services on the internal `migration-net` bridge,
+which has no outside network access while containers reach each
+other over real TCP:
+
+1. `db` is Postgres 16.4 with the hash-partitioned legacy and
+   target schemas plus synthetic seed rows from `db/init/`
+   (`001_legacy_schema.sql`, `002_target_schema.sql`,
+   `003_seed.sql`, the single source for DDL) applied on first
+   start. Partitioned tables carry 16 hash partitions each.
+2. `cache` is Redis 7.2, the dispatch read cache.
+3. `api` runs `python3 -m app.http_service --host 0.0.0.0
+   --port 8080` against `PGHOST=db` and `REDIS_HOST=cache`, with a
+   real HTTP `/health` healthcheck.
+4. `solve` is the solver workspace on the same internal network,
+   mounting only `app/`.
+5. `verify` mounts `app/` and the verifier read-only, sets
+   `PGHOST=db`, `REDIS_HOST=cache`, `API_BASE_URL=http://api:8080`,
+   and `REQUIRE_LIVE_INFRA=1`, and runs the full suite including
+   live integration checks against Postgres, Redis, and the API.
+
+The platform contract the starter already implements, and your
+repair must keep working, is:
+
+1. `app/sql_store.py` connects through `pg8000.dbapi` using
+   `PGHOST/PGPORT/PGDATABASE/PGUSER/PGPASSWORD` whenever `PGHOST`
+   is present, executing real `SELECT 1` probes, parameterized
+   `INSERT ... ON CONFLICT DO UPDATE` upserts, partitioned table
+   reads and writes, leg and quarantine rows, checkpoint rows, and
+   transaction commits. An explicit in-memory backend mirrors the
+   same operations for local runs with no Postgres.
+2. `app/cache_client.py` connects through `redis.Redis` with
+   `decode_responses=True` whenever `REDIS_HOST` is present,
+   executing real `ping`, `setex`, `get`, `delete`, `sadd`,
+   `smembers`, and `expire` commands, with trip payloads cached by
+   trip id and geo cell index sets for dispatch. An explicit
+   in-memory backend mirrors the same operations locally.
+3. `app/legacy_repo.py` and `app/target_repo.py` sit on the SQL
+   store, and the target repository is cache-aside over Redis:
+   upserts write Postgres and populate the cache, reads answer from
+   the cache when present and refill it on a miss.
+4. `app/http_service.py` serves on a real TCP port with
+   `http.server.ThreadingHTTPServer`: `GET /health` probes
+   Postgres and Redis, `POST /v1/migrate/record` and
+   `POST /v1/migrate/batch` migrate and dual write,
+   `GET /v1/trips/<trip_id>` answers cache-aside with an
+   `X-Cache: HIT` or `X-Cache: MISS` header, and `GET /v1/parity`
+   and `GET /v1/rollback` report reconciliation and the rollback
+   manifest.
+5. `app/migrate.py` is the orchestrator and command line entry
+   point: `seed-db` writes the deterministic seed records into the
+   legacy store, `migrate-db` scans, migrates, dual writes, and
+   reports parity, `serve` runs the HTTP API, `health` probes both
+   backends, and `migrate-file` plus the bare input/output form
+   keep the file batch contract of behavior 12. Every module in
+   `app/` is reachable from this entry point.
 
 ## Constraints
 
-Use only the Python standard library. Do not read the tests, solution,
-checkpoints, or audit trees from application code, do not hardcode
-fixture answers, do not shell out, and do not touch the network. The
-seed data in `app/seed_data.py` is synthetic and deterministic, and it
-must migrate with zero quarantines. Success means the full verifier
-suite passes against your implementation while the untouched starter
-fails it.
+Use the Python standard library plus the two pinned drivers in
+`requirements.lock` (`pg8000` for Postgres, `redis` for Redis);
+`http.server`, `urllib`, and `socket` are allowed for the internal
+services. Do not read the tests, solution, checkpoints, or audit
+trees from application code, do not hardcode fixture answers, and
+do not shell out. Network access is limited to the internal Compose
+services. The seed data in `app/seed_data.py` is synthetic and
+deterministic, and it must migrate with zero quarantines. Success
+means the full verifier suite, offline and live, passes against
+your implementation while the untouched starter fails it.

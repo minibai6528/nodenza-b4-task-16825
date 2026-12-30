@@ -3,22 +3,25 @@ title: Migrate the legacy trip store from schema v1 to schema v2
 category: B4 large-scale migration and upgrade
 domain: maps and travel
 difficulty: expert
-version: "2.0"
+version: "3.0"
 description: >-
   Implement a deterministic, idempotent, checkpointed migration of a
   legacy trip store, covering microdegree coordinates, haversine
   distance reconciliation, daylight saving gap and fold handling in
   five named zones, minor unit fare conversion with per-currency
   exponents, quarantine semantics, dual-write reconciliation, and a
-  verifiable rollback manifest.
+  verifiable rollback manifest, on a live Postgres 16.4, Redis 7.2,
+  and HTTP platform over an internal container network.
 entrypoint: app/migrate.py
-starter_modules: 18
+starter_modules: 17
 starter_source_bytes_min: 42000
 instruction: instruction.md
 environment:
   dockerfile: Dockerfile
   compose: docker-compose.yml
-  network: none
+  network: internal migration-net bridge, no outside access
+  services: db, cache, api, solve, verify
+  drivers: pg8000==1.31.2, redis==5.2.1
   python: "3.12"
 verification:
   command: python3 -m unittest discover -s tests -t .

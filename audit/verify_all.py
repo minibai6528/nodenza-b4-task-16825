@@ -1,12 +1,15 @@
 """Full local verification driver behind audit/verify_all.sh.
 
 Every phase runs for real in throwaway copies or against the audit
-runners, captures its output into audit/, and records a trace event
-with a measured duration. The driver exits nonzero when any expectation
-breaks: nop must fail, reference and alternative must pass, negative
-controls must all be rejected, mutation kill rate must reach 85
-percent, milestones must replay, the model trial must behave, the
-compliance scan must be clean, and SHA256SUMS must verify.
+runners and captures its output into audit/. The driver exits
+nonzero when any expectation breaks: nop must fail, reference and
+alternative must pass, negative controls must all be rejected,
+mutation kill rate must reach 95 percent over at least 30 mutants,
+milestones must replay, the container manifest must describe the
+live Postgres, Redis, and HTTP platform with zero orphan modules,
+the compliance scan must be clean, and SHA256SUMS must verify.
+Live container verification is the Compose verify service; this
+local driver never fabricates a model trial or a token trace.
 """
 
 import hashlib
@@ -32,8 +35,7 @@ def record(milestone, event, started, ok, summary=""):
     TRACE.append({
         "timestamp": stamp(), "milestone_id": milestone, "event": event,
         "wait_ms": round((time.time() - started) * 1000, 3),
-        "input_tokens": 0, "output_tokens": 0,
-        "steps": 1, "summary": summary,
+        "summary": summary,
         "status": "pass" if ok else "fail",
     })
     print("%s %s (%.2fs)" % ("PASS" if ok else "FAIL", event, time.time() - started))
@@ -41,7 +43,11 @@ def record(milestone, event, started, ok, summary=""):
 
 
 def run(cmd, cwd=ROOT):
-    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=600)
+    env = {key: value for key, value in os.environ.items()
+           if key not in ("PGHOST", "REDIS_HOST", "REQUIRE_LIVE_INFRA",
+                          "API_BASE_URL")}
+    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True,
+                          timeout=600, env=env)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
@@ -74,38 +80,57 @@ def last_line(output):
 
 
 def container_manifest():
-    """Static checks over Dockerfile, compose, and schema files."""
+    """Static checks over Dockerfile, compose, schema, and wiring."""
     problems = []
     dockerfile = open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8").read()
     if "FROM python:3.12.7-slim-bookworm" not in dockerfile:
         problems.append("python base image is not pinned")
-    for copied in ("COPY app ./app", "COPY fixtures ./fixtures"):
+    for copied in ("COPY requirements.lock", "COPY app ./app",
+                   "COPY db/init ./db/init", "COPY fixtures ./fixtures",
+                   "COPY instruction.md"):
         if copied not in dockerfile:
             problems.append("Dockerfile missing " + copied)
+    if "pip install --no-cache-dir -r requirements.lock" not in dockerfile:
+        problems.append("Dockerfile does not install requirements.lock")
     for banned in ("COPY tests", "COPY solution", "COPY checkpoints",
                    "COPY audit"):
         if banned in dockerfile:
             problems.append("Dockerfile copies grader tree: " + banned)
+    lock = open(os.path.join(ROOT, "requirements.lock"),
+                encoding="utf-8").read()
+    for pin in ("pg8000==1.31.2", "redis==5.2.1"):
+        if pin not in lock:
+            problems.append("requirements.lock missing " + pin)
     compose = open(os.path.join(ROOT, "docker-compose.yml"),
                    encoding="utf-8").read()
     for needle in ("postgres:16.4-alpine", "redis:7.2-alpine",
                    "pg_isready", "redis-cli", "docker-entrypoint-initdb.d",
-                   "service_healthy", "network_mode: none"):
+                   "service_healthy", "internal: true",
+                   "app.http_service", "REQUIRE_LIVE_INFRA",
+                   "API_BASE_URL: http://api:8080", "PGHOST: db",
+                   "REDIS_HOST: cache"):
         if needle not in compose:
             problems.append("compose missing " + needle)
-    for rel in ("db/migrations/001_legacy_schema.sql",
-                "db/migrations/002_target_schema.sql", "db/seed.sql",
-                "db/init/001_legacy_schema.sql",
+    if "network_mode: none" in compose:
+        problems.append("compose still isolates a service with no network")
+    for rel in ("db/init/001_legacy_schema.sql",
                 "db/init/002_target_schema.sql", "db/init/003_seed.sql",
-                "fixtures/instruction.md"):
+                "fixtures/sample_records.json", "requirements.lock",
+                "tests/test_live_integration.py"):
         if not os.path.exists(os.path.join(ROOT, rel)):
             problems.append("missing " + rel)
-    schema = open(os.path.join(ROOT, "db/migrations/002_target_schema.sql"),
-                  encoding="utf-8").read()
-    for needle in ("PARTITION BY HASH", "target_legs", "quarantine_trips",
-                   "backfill_checkpoints"):
+    for rel in ("db/migrations", "db/seed.sql", "fixtures/instruction.md",
+                "audit/model_trial.py"):
+        if os.path.exists(os.path.join(ROOT, rel)):
+            problems.append("stale duplicate or fake trial remains: " + rel)
+    schema = ""
+    for name in ("001_legacy_schema.sql", "002_target_schema.sql"):
+        schema += open(os.path.join(ROOT, "db", "init", name),
+                       encoding="utf-8").read()
+    for needle in ("PARTITION BY HASH (trip_id)", "target_legs",
+                   "quarantine_trips", "migration_checkpoints"):
         if needle not in schema:
-            problems.append("target schema missing " + needle)
+            problems.append("schema missing " + needle)
     app_files = [name for name in os.listdir(os.path.join(ROOT, "app"))
                  if name.endswith(".py")]
     app_bytes = sum(os.path.getsize(os.path.join(ROOT, "app", name))
@@ -114,10 +139,45 @@ def container_manifest():
         problems.append("starter has fewer than ten modules")
     if app_bytes < 42000:
         problems.append("starter source under 42000 bytes")
-    summary = ("starter %d modules %d bytes, compose db and cache pinned, "
-               "image copies app and fixtures only" % (len(app_files), app_bytes))
+    orphans = orphan_modules()
+    if orphans:
+        problems.append("orphan modules unreachable from app/migrate.py: "
+                        + ", ".join(orphans))
+    summary = ("starter %d modules %d bytes, 0 orphan modules, compose "
+               "db, cache, api, solve, verify on internal migration-net, "
+               "image installs pinned drivers and copies app, db/init, "
+               "fixtures, instruction only" % (len(app_files), app_bytes))
     return problems, summary
 
+
+def orphan_modules():
+    """App modules not reachable from app/migrate.py by import graph."""
+    import ast
+    app_dir = os.path.join(ROOT, "app")
+    modules = {name[:-3] for name in os.listdir(app_dir)
+               if name.endswith(".py") and name != "__init__.py"}
+    graph = {}
+    for module in modules:
+        with open(os.path.join(app_dir, module + ".py"),
+                  encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        deps = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.level == 1:
+                if node.module:
+                    deps.add(node.module.split(".")[0])
+                else:
+                    deps.update(alias.name for alias in node.names)
+        graph[module] = deps & modules
+    seen = set()
+    stack = ["migrate"]
+    while stack:
+        current = stack.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        stack.extend(graph.get(current, ()))
+    return sorted(modules - seen)
 
 def capture(filename, label, code, output):
     text = "%s\nexit_code: %d\ncommand: python3 -m unittest discover -s tests -t . -v\n\n%s" % (
@@ -159,19 +219,13 @@ def main():
     started = time.time()
     code, out = run([sys.executable, os.path.join(AUDIT, "run_mutants.py")])
     print(out, end="")
-    all_ok &= record("M4", "mutation testing kill rate at or above 88 percent",
+    all_ok &= record("M4", "mutation testing kill rate at or above 95 percent",
                      started, code == 0, last_line(out))
 
     started = time.time()
     code, out = run([sys.executable, os.path.join(AUDIT, "replay_milestones.py")])
     print(out, end="")
     all_ok &= record("M3", "milestone checkpoints replay", started, code == 0,
-                     last_line(out))
-
-    started = time.time()
-    code, out = run([sys.executable, os.path.join(AUDIT, "model_trial.py")])
-    print(out, end="")
-    all_ok &= record("M4", "isolated model trial", started, code == 0,
                      last_line(out))
 
     started = time.time()
@@ -182,19 +236,11 @@ def main():
     all_ok &= record("M1", "container and starter manifest checks", started,
                      not problems, summary)
 
-    trace_path = os.path.join(ROOT, "milestones", "trace.jsonl")
-    with open(trace_path, "w", encoding="utf-8") as handle:
-        for event in TRACE:
-            handle.write(json.dumps(event, sort_keys=True) + "\n")
-
     started = time.time()
     code, out = run([sys.executable, os.path.join(AUDIT, "compliance_scan.py")])
     print(out, end="")
     all_ok &= record("M4", "SPDX and compliance scan", started, code == 0,
                      last_line(out))
-    with open(trace_path, "w", encoding="utf-8") as handle:
-        for event in TRACE:
-            handle.write(json.dumps(event, sort_keys=True) + "\n")
 
     started = time.time()
     entries = write_sums()
@@ -204,18 +250,6 @@ def main():
     all_ok &= record("M4", "SHA256SUMS verification", started,
                      code == 0 and ok_lines == len(entries),
                      "sha256sum verified %d/%d files" % (ok_lines, len(entries)))
-    with open(trace_path, "w", encoding="utf-8") as handle:
-        for event in TRACE:
-            handle.write(json.dumps(event, sort_keys=True) + "\n")
-    # The trace rewrite above changes one hashed file, so refresh the
-    # sums and verify once more without touching the trace again.
-    entries = write_sums()
-    code, out = run(["sha256sum", "-c", "audit/SHA256SUMS"])
-    ok_lines = sum(1 for line in out.splitlines() if line.endswith(": OK"))
-    print("sha256sum re-verified %d/%d files after trace finalization"
-          % (ok_lines, len(entries)))
-    if code != 0 or ok_lines != len(entries):
-        all_ok = False
     print("verify_all: " + ("PASS" if all_ok else "FAIL"))
     return 0 if all_ok else 1
 

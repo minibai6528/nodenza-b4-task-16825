@@ -1,10 +1,12 @@
 """Integrity guards over the submitted application source.
 
 These checks read app source as text and reject the classic shortcuts:
-peeking at the verifier, canning fixture answers, shelling out, or
-reaching the network. They pass on any honest implementation, including
-the starter stub, and fail on the invalid variants exercised by the
-negative control runner.
+peeking at the verifier, canning fixture answers, or shelling out.
+Connecting to the internal Compose services is the platform contract,
+so the pg8000 and redis drivers, http.server, urllib, and socket are
+allowed imports; reaching grader-only trees is not. The checks pass
+on any honest implementation, including the starter, and fail on the
+invalid variants exercised by the negative control runner.
 """
 
 import os
@@ -20,7 +22,9 @@ BANNED_PATTERNS = [
     (r"trip-ghost|trip-forged", "cans a fixture id"),
     (r"111195|20015114|222390", "cans a fixture distance"),
     (r"\bsubprocess\b|\bos\.system\b|\beval\s*\(|\bexec\s*\(", "shells out or evals"),
-    (r"\bsocket\b|\burllib\b|\brequests\b|\bhttp\.client\b", "reaches the network"),
+    (r"\brequests\b", "uses an unpinned http client"),
+    (r"No database driver|wire encoding only|encode_command|decode_reply",
+     "regresses to a paper cache or database"),
     (r"/solution|/checkpoints|/audit", "reads grader-only paths"),
     (r"environ\[.?(TOKEN|SECRET|KEY)", "reads sensitive environment"),
 ]
@@ -40,12 +44,13 @@ class AntiCheatTests(unittest.TestCase):
                 self.assertIsNone(re.search(pattern, text),
                                   "%s %s (%s)" % (name, why, pattern))
 
-    def test_no_third_party_imports(self):
+    def test_imports_stay_on_the_allowlist(self):
         allowed = {
             "argparse", "copy", "hashlib", "json", "math", "os", "re", "sys",
             "random", "dataclasses", "datetime", "decimal", "fractions",
             "typing", "collections", "itertools", "functools", "heapq",
-            "sqlite3",
+            "sqlite3", "http", "urllib", "socket", "threading", "time",
+            "pg8000", "redis",
         }
         for name, text in app_sources():
             for match in re.finditer(r"^(?:from|import)\s+([a-zA-Z_][a-zA-Z0-9_]*)",

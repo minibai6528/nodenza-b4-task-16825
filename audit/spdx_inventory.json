@@ -25,6 +25,18 @@
       "version": "7.2-alpine"
     },
     {
+      "name": "pg8000",
+      "role": "Postgres driver, pinned in requirements.lock",
+      "spdx": "BSD-3-Clause",
+      "version": "1.31.2"
+    },
+    {
+      "name": "redis-py",
+      "role": "Redis client, pinned in requirements.lock",
+      "spdx": "MIT",
+      "version": "5.2.1"
+    },
+    {
       "name": "nodenza-b4-task-16825",
       "role": "task, solutions, tests, audit",
       "spdx": "MIT",
@@ -44,11 +56,14 @@
     "decimal",
     "hashlib",
     "heapq",
+    "http",
     "json",
     "math",
     "os",
+    "pg8000",
     "random",
     "re",
+    "redis",
     "shutil",
     "sqlite3",
     "subprocess",
@@ -56,7 +71,11 @@
     "tempfile",
     "tests",
     "time",
-    "unittest"
+    "unittest",
+    "urllib"
   ],
-  "third_party_dependencies": []
+  "third_party_dependencies": [
+    "pg8000==1.31.2",
+    "redis==5.2.1"
+  ]
 }

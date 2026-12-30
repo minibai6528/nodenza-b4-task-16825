@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS quarantine_trips (
     PRIMARY KEY (trip_id)
 );
 
-CREATE TABLE IF NOT EXISTS backfill_checkpoints (
+CREATE TABLE IF NOT EXISTS migration_checkpoints (
     run_id text NOT NULL,
     input_digest text NOT NULL,
     next_index integer NOT NULL,

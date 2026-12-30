@@ -1,8 +1,9 @@
 #!/bin/sh
 # Full verification. Local mode needs no Docker and no network.
-# Container mode runs the verify service, which mounts app and tests
-# read-only and has no network. The solve service mounts only app, so
-# tests, solution, checkpoints, and audit stay invisible to a solver.
+# Container mode runs the verify service on the internal
+# migration-net with live Postgres, Redis, and api services. The
+# solve service mounts only app, so tests, solution, checkpoints,
+# and audit stay invisible to a solver.
 set -eu
 cd "$(dirname "$0")/.."
 if [ "${1:-}" = "docker" ]; then

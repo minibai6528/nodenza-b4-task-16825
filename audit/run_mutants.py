@@ -126,7 +126,7 @@ def run_suite(workdir):
     proc = subprocess.run(
         [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."],
         cwd=workdir, capture_output=True, text=True, timeout=120,
-        env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+        env=dict({k: v for k, v in os.environ.items() if k not in ("PGHOST", "REDIS_HOST", "REQUIRE_LIVE_INFRA", "API_BASE_URL")}, PYTHONDONTWRITEBYTECODE="1"))
     tail = (proc.stderr or proc.stdout).strip().splitlines()
     return proc.returncode, tail[-1] if tail else ""
 
@@ -183,7 +183,7 @@ def main():
         handle.write("\n")
     print("mutation kill rate: %d/%d = %.2f%% in %.2fs"
           % (killed, total, report["kill_rate_percent"], report["duration_seconds"]))
-    return 0 if total >= 28 and report["kill_rate"] >= 0.88 else 1
+    return 0 if total >= 30 and report["kill_rate"] >= 0.95 else 1
 
 
 if __name__ == "__main__":

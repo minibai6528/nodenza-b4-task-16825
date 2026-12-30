@@ -1,7 +1,8 @@
 """SPDX inventory plus hygiene scan over the repository tree.
 
 Checks three things with real file reads: every import in app, tests,
-and audit resolves to the Python standard library, no banned typography
+and audit resolves to the Python standard library or the two pinned
+permissive drivers in requirements.lock, no banned typography
 or sensitive shaped string appears in prose or code, and the license
 inventory contains zero copyleft components.
 """
@@ -59,10 +60,13 @@ def main():
                     imports.update(alias.name.split(".")[0] for alias in node.names)
                 elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
                     imports.add(node.module.split(".")[0])
+    pinned = {"pg8000", "redis"}
     third_party = sorted(name for name in imports
-                         if name not in STDLIB and name not in ("app", "tests"))
+                         if name not in STDLIB
+                         and name not in ("app", "tests") and name not in pinned)
     if third_party:
-        problems.append("third party imports found: " + ", ".join(third_party))
+        problems.append("unpinned third party imports found: "
+                        + ", ".join(third_party))
     inventory = {
         "components": [
             {"name": "Python standard library", "version": "3.12",
@@ -76,10 +80,16 @@ def main():
             {"name": "Redis", "version": "7.2-alpine",
              "spdx": "BSD-3-Clause",
              "role": "dispatch read cache, container only"},
+            {"name": "pg8000", "version": "1.31.2",
+             "spdx": "BSD-3-Clause",
+             "role": "Postgres driver, pinned in requirements.lock"},
+            {"name": "redis-py", "version": "5.2.1",
+             "spdx": "MIT",
+             "role": "Redis client, pinned in requirements.lock"},
             {"name": "nodenza-b4-task-16825", "version": "2.0",
              "spdx": "MIT", "role": "task, solutions, tests, audit"},
         ],
-        "third_party_dependencies": [],
+        "third_party_dependencies": ["pg8000==1.31.2", "redis==5.2.1"],
         "copyleft_components": [],
         "copyleft_count": 0,
         "imports_observed": sorted(imports),
@@ -91,7 +101,8 @@ def main():
     lines = [
         "compliance scan over %d files" % scanned,
         "imports observed: " + ", ".join(sorted(imports)),
-        "third party dependencies: 0",
+        "third party dependencies: pg8000==1.31.2 (BSD-3-Clause), "
+        "redis==5.2.1 (MIT)",
         "copyleft components (GPL, AGPL, LGPL, SSPL, MPL): 0",
         "banned typography hits: %d" % sum(1 for p in problems if "banned" in p or "hyphen" in p or "bullet" in p),
         "sensitive pattern hits: %d" % sum(1 for p in problems if "sensitive" in p),

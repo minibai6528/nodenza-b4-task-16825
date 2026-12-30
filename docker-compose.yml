@@ -25,22 +25,7 @@ services:
       retries: 15
     networks:
       - migration-net
-  solve:
-    build: .
-    working_dir: /workspace
-    network_mode: none
-    volumes:
-      - ./app:/workspace/app
-    command: ["sleep", "infinity"]
-  verify:
-    build: .
-    working_dir: /workspace
-    network_mode: none
-    volumes:
-      - ./app:/workspace/app:ro
-      - ./tests:/workspace/tests:ro
-    command: ["python3", "-m", "unittest", "discover", "-s", "tests", "-t", "."]
-  migrate:
+  api:
     build: .
     working_dir: /workspace
     depends_on:
@@ -49,17 +34,71 @@ services:
       cache:
         condition: service_healthy
     environment:
-      DATABASE_HOST: db
-      DATABASE_NAME: tripstore
-      DATABASE_USER: tripstore
-      CACHE_HOST: cache
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: tripstore
+      PGUSER: tripstore
+      REDIS_HOST: cache
+      REDIS_PORT: "6379"
     volumes:
       - ./app:/workspace/app:ro
-      - ./fixtures:/workspace/fixtures:ro
+    command: ["python3", "-m", "app.http_service", "--host", "0.0.0.0", "--port", "8080"]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
     networks:
       - migration-net
-    command: ["python3", "-m", "app.migrate", "--help"]
+  solve:
+    build: .
+    working_dir: /workspace
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: tripstore
+      PGUSER: tripstore
+      REDIS_HOST: cache
+      REDIS_PORT: "6379"
+      API_BASE_URL: http://api:8080
+    volumes:
+      - ./app:/workspace/app
+    command: ["sleep", "infinity"]
+    networks:
+      - migration-net
+  verify:
+    build: .
+    working_dir: /workspace
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: tripstore
+      PGUSER: tripstore
+      REDIS_HOST: cache
+      REDIS_PORT: "6379"
+      API_BASE_URL: http://api:8080
+      REQUIRE_LIVE_INFRA: "1"
+    volumes:
+      - ./app:/workspace/app:ro
+      - ./tests:/workspace/tests:ro
+    command: ["python3", "-m", "unittest", "discover", "-s", "tests", "-t", "."]
+    networks:
+      - migration-net
 volumes:
   db-data:
 networks:
   migration-net:
+    driver: bridge
+    internal: true

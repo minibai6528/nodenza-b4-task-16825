@@ -200,7 +200,10 @@ def main():
             proc = subprocess.run(
                 [sys.executable, "-m", "unittest", "discover",
                  "-s", "tests", "-t", "."],
-                cwd=workdir, capture_output=True, text=True, timeout=120)
+                cwd=workdir, capture_output=True, text=True, timeout=120,
+                env={k: v for k, v in os.environ.items()
+                     if k not in ("PGHOST", "REDIS_HOST",
+                                  "REQUIRE_LIVE_INFRA", "API_BASE_URL")})
             tail = (proc.stderr or proc.stdout).strip().splitlines()
             line = tail[-1] if tail else ""
             verdict = "REJECTED" if proc.returncode != 0 else "ACCEPTED"
