@@ -79,10 +79,15 @@
         "tests/test_anti_cheat.py",
         "LICENSE_AND_PROVENANCE.md",
         "audit/verify_all.sh",
-        "checkpoints/m4/verify.sh"
+        "checkpoints/m4/verify.sh",
+        "milestones/trace.jsonl",
+        "audit/model_trial_log.jsonl",
+        "audit/model_trial_report.md",
+        "audit/model_trial_diff.patch",
+        "audit/live_compose_proof.txt"
       ],
       "checkpoint": "checkpoints/m4",
-      "acceptance": "At least 30 mutants run with kill rate at or above 95 percent, four negative controls are rejected, container manifest checks pass with zero orphan modules, SPDX inventory shows zero copyleft with the two pinned permissive drivers declared, and SHA256SUMS verifies."
+      "acceptance": "At least 30 mutants run with kill rate at or above 95 percent, four negative controls are rejected, container manifest checks pass with zero orphan modules, host live Compose proof and blind model trial evidence cross-check with metered tokens, SPDX inventory shows zero copyleft with the two pinned permissive drivers declared, and SHA256SUMS verifies."
     }
   ]
 }

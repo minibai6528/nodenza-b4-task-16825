@@ -1,4 +1,4 @@
-compliance scan over 69 files
+compliance scan over 74 files
 imports observed: app, argparse, ast, collections, copy, dataclasses, datetime, decimal, hashlib, heapq, http, json, math, os, pg8000, random, re, redis, shutil, sqlite3, subprocess, sys, tempfile, tests, time, unittest, urllib
 third party dependencies: pg8000==1.31.2 (BSD-3-Clause), redis==5.2.1 (MIT)
 copyleft components (GPL, AGPL, LGPL, SSPL, MPL): 0

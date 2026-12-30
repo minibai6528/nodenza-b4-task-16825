@@ -8,7 +8,10 @@ mutation kill rate must reach 95 percent over at least 30 mutants,
 milestones must replay, the container manifest must describe the
 live Postgres, Redis, and HTTP platform with zero orphan modules,
 the compliance scan must be clean, and SHA256SUMS must verify.
-Live container verification is the Compose verify service; this
+Live container verification is the Compose verify service. The
+host blind model trial evidence (milestones/trace.jsonl and the
+audit/model_trial_* and audit/live_compose_proof.txt records) is
+validated here for integrity and cross-file consistency; this
 local driver never fabricates a model trial or a token trace.
 """
 
@@ -116,7 +119,11 @@ def container_manifest():
     for rel in ("db/init/001_legacy_schema.sql",
                 "db/init/002_target_schema.sql", "db/init/003_seed.sql",
                 "fixtures/sample_records.json", "requirements.lock",
-                "tests/test_live_integration.py"):
+                "tests/test_live_integration.py",
+                "milestones/trace.jsonl", "audit/model_trial_log.jsonl",
+                "audit/model_trial_report.md",
+                "audit/model_trial_diff.patch",
+                "audit/live_compose_proof.txt"):
         if not os.path.exists(os.path.join(ROOT, rel)):
             problems.append("missing " + rel)
     for rel in ("db/migrations", "db/seed.sql", "fixtures/instruction.md",
@@ -179,6 +186,75 @@ def orphan_modules():
         stack.extend(graph.get(current, ()))
     return sorted(modules - seen)
 
+def evidence_integrity():
+    """Cross-check the host live proof and blind trial evidence."""
+    problems = []
+    if os.path.exists(os.path.join(AUDIT, "model_trial.py")):
+        problems.append("fake model trial script remains")
+    def read(rel):
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as handle:
+            return handle.read()
+    try:
+        trace = [json.loads(line) for line in
+                 read("milestones/trace.jsonl").splitlines() if line.strip()]
+        log = [json.loads(line) for line in
+               read("audit/model_trial_log.jsonl").splitlines()
+               if line.strip()]
+        report = read("audit/model_trial_report.md")
+        proof = read("audit/live_compose_proof.txt")
+        diff_path = os.path.join(AUDIT, "model_trial_diff.patch")
+        diff = read("audit/model_trial_diff.patch")
+    except (OSError, ValueError) as exc:
+        return ["host evidence unreadable: %s" % exc], "evidence missing"
+    if [row.get("milestone_id") for row in trace] != ["M1", "M2", "M3", "M4"]:
+        problems.append("trace milestones are not M1 to M4 in order")
+    for row in trace:
+        if not row.get("input_tokens") or not row.get("output_tokens"):
+            problems.append("trace row has zero tokens: %s"
+                            % row.get("milestone_id"))
+        if not row.get("timestamp") or not row.get("wait_ms"):
+            problems.append("trace row missing timing: %s"
+                            % row.get("milestone_id"))
+    total_in = sum(row["input_tokens"] for row in trace)
+    total_out = sum(row["output_tokens"] for row in trace)
+    blind = [row for row in log if row.get("event", "").startswith(
+        "blind_model_attempt")]
+    if len(blind) != 4:
+        problems.append("trial log blind attempts != 4")
+    if sum(row["input_tokens"] for row in blind) != total_in:
+        problems.append("trial log input tokens disagree with trace")
+    if sum(row["output_tokens"] for row in blind) != total_out:
+        problems.append("trial log output tokens disagree with trace")
+    for needle in (str(total_in), str(total_out),
+                   str(os.path.getsize(diff_path))):
+        if needle not in report:
+            problems.append("trial report missing measured value " + needle)
+    edited = sorted({name for row in trace
+                     for name in row.get("files_edited", [])})
+    diff_files = sorted({
+        line.split(" b/")[-1].strip()
+        for line in diff.splitlines() if line.startswith("diff --git ")})
+    if edited != diff_files:
+        problems.append("trial diff files disagree with trace edits")
+    for name in edited:
+        if name not in report:
+            problems.append("trial report missing edited file " + name)
+    for needle in ("FAILED (failures=26, errors=1)", "Ran 61 tests",
+                   "partitions_target|16", "target_rows|25",
+                   "leg_rows|46", "quarantine_rows|1",
+                   "total_commands_processed:504"):
+        if needle not in proof:
+            problems.append("live compose proof missing " + needle)
+    if proof.count("OK") < 2:
+        problems.append("live compose proof lacks oracle and alt passes")
+    summary = ("host evidence consistent: 4 blind turns, %d input and "
+               "%d output metered tokens, %d byte model diff over %d "
+               "files, live proof NOP 26+1 fail and oracle/alt 61/61"
+               % (total_in, total_out, os.path.getsize(diff_path),
+                  len(diff_files)))
+    return problems, summary
+
+
 def capture(filename, label, code, output):
     text = "%s\nexit_code: %d\ncommand: python3 -m unittest discover -s tests -t . -v\n\n%s" % (
         label, code, output)
@@ -235,6 +311,14 @@ def main():
     print("container manifest: " + summary)
     all_ok &= record("M1", "container and starter manifest checks", started,
                      not problems, summary)
+
+    started = time.time()
+    problems, summary = evidence_integrity()
+    for problem in problems:
+        print("EVIDENCE PROBLEM " + problem)
+    print("host evidence: " + summary)
+    all_ok &= record("M4", "host live proof and blind trial evidence",
+                     started, not problems, summary)
 
     started = time.time()
     code, out = run([sys.executable, os.path.join(AUDIT, "compliance_scan.py")])

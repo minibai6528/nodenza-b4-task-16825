@@ -1,0 +1,1558 @@
+diff --git a/app/backfill_pipeline.py b/app/backfill_pipeline.py
+index 0f8adec..0acddf7 100644
+--- a/app/backfill_pipeline.py
++++ b/app/backfill_pipeline.py
+@@ -1,70 +1,80 @@
+-"""Checkpointed backfill pipeline.
+-
+-Historical trips replay through migration in batches. After every
+-batch the pipeline atomically rewrites a checkpoint holding the input
+-digest, the next index, the total, the results so far, and a hash
+-chain over processed trips. A crashed run resumes from the checkpoint
+-and must produce a result identical to an uninterrupted run, which is
+-what makes a multi-hour backfill safe to restart during cutover.
+-
+-The digest binds the checkpoint to one exact input list. Resuming
+-against different input is an operator error and raises, rather than
+-silently mixing results from two inputs into one store.
+-"""
++"""Checkpointed backfill pipeline with atomic persistence and validated resume."""
+ 
+ import json
+ import os
++import tempfile
+ 
+ from .serialization import GENESIS, chain_over, chain_step, input_digest
+ from .trip_state_machine import summarize_trips
+ 
+ 
+ class BackfillPipeline:
+-    """Batch migration with resumable checkpoints.
+-
+-    The migrate callable is injected so the pipeline stays decoupled
+-    from record rules and can replay through any engine that honors
+-    the same payload contract.
+-    """
++    """Batch migration with resumable checkpoints."""
+ 
+     def __init__(self, migrate_record):
+         self.migrate_record = migrate_record
+ 
+     def write_checkpoint(self, path, digest, next_index, total, chain, results):
+-        """Persist checkpoint state for one completed batch boundary."""
++        """Atomically persist one completed batch boundary."""
+         state = {
+-            "schema_version": 2,
+-            "input_digest": digest,
+-            "next_index": next_index,
+-            "total": total,
+-            "hash_chain": chain,
+-            "results": results,
++            'schema_version': 2,
++            'input_digest': digest,
++            'next_index': next_index,
++            'total': total,
++            'hash_chain': chain,
++            'results': results,
+         }
+-        with open(path, "w", encoding="utf-8") as handle:
+-            json.dump(state, handle, sort_keys=True)
++        path = os.path.abspath(os.fspath(path))
++        directory = os.path.dirname(path)
++        temporary_path = None
++        try:
++            with tempfile.NamedTemporaryFile(
++                    mode='w', encoding='utf-8', dir=directory,
++                    prefix='.checkpoint-', suffix='.tmp', delete=False) as handle:
++                temporary_path = handle.name
++                json.dump(state, handle, sort_keys=True)
++                handle.flush()
++                os.fsync(handle.fileno())
++            os.replace(temporary_path, path)
++            temporary_path = None
++        finally:
++            if temporary_path is not None:
++                try:
++                    os.unlink(temporary_path)
++                except FileNotFoundError:
++                    pass
+         return state
+ 
+     def read_checkpoint(self, path):
+         """Load checkpoint state, or None when no checkpoint exists."""
+-        if not path or not os.path.exists(path):
++        if not path:
+             return None
+-        with open(path, "r", encoding="utf-8") as handle:
+-            return json.load(handle)
++        try:
++            with open(path, 'r', encoding='utf-8') as handle:
++                state = json.load(handle)
++        except FileNotFoundError:
++            return None
++        if not isinstance(state, dict):
++            raise ValueError('Invalid checkpoint state')
++        return state
+ 
+     def run(self, records, checkpoint_path=None, batch_size=50, resume=True):
+-        """Migrate records in batches, resuming when a checkpoint fits."""
++        """Migrate batches, skipping records in a valid matching checkpoint."""
+         if batch_size <= 0:
+-            raise ValueError("batch_size must be positive")
++            raise ValueError('batch_size must be positive')
+         digest = input_digest(records)
+         results = []
+         chain = GENESIS
+-        start = 0
++        index = 0
+         state = self.read_checkpoint(checkpoint_path) if resume else None
+         if state is not None:
+-            results = state.get("results", [])
+-            chain = state.get("hash_chain", GENESIS)
+-            start = int(state.get("next_index", 0))
+-        index = start
++            if state.get('input_digest') != digest:
++                raise ValueError('Checkpoint input digest mismatch')
++            if not verify_checkpoint_state(state, records):
++                raise ValueError('Invalid checkpoint state or hash chain')
++            results = state['results']
++            chain = state['hash_chain']
++            index = state['next_index']
+         while index < len(records):
+             batch = records[index:index + batch_size]
+             for record in batch:
+@@ -78,31 +88,53 @@ class BackfillPipeline:
+         if checkpoint_path and not records:
+             self.write_checkpoint(checkpoint_path, digest, 0, 0, chain, results)
+         return {
+-            "schema_version": 2,
+-            "trips": results,
+-            "summary": summarize_trips(results),
++            'schema_version': 2,
++            'trips': results,
++            'summary': summarize_trips(results),
+         }
+ 
+     def verify(self, checkpoint_path, records):
+-        """Whether a checkpoint honestly describes these records."""
++        """Verify checkpoint metadata, chain, and every completed result."""
+         try:
+             state = self.read_checkpoint(checkpoint_path)
+-        except (OSError, ValueError):
++            if not verify_checkpoint_state(state, records):
++                return False
++            for index, trip in enumerate(state['results']):
++                expected = self.migrate_record(records[index])
++                if json.dumps(trip, sort_keys=True, separators=(',', ':')) != json.dumps(
++                        expected, sort_keys=True, separators=(',', ':')):
++                    return False
++            return True
++        except (OSError, ValueError, TypeError, KeyError, IndexError,
++                AttributeError, OverflowError, RecursionError):
+             return False
+-        if state is None:
+-            return False
+-        return True
+ 
+ 
+ def verify_checkpoint_state(state, records):
+-    """Structural checkpoint check shared by tooling and audits."""
++    """Validate checkpoint structure, input binding, and processed hash chain."""
+     if not isinstance(state, dict):
+         return False
+-    if state.get("input_digest") != input_digest(records):
++    if type(state.get('schema_version')) is not int or state['schema_version'] != 2:
++        return False
++    results = state.get('results')
++    next_index = state.get('next_index')
++    total = state.get('total')
++    if not isinstance(results, list):
++        return False
++    if type(next_index) is not int or type(total) is not int:
++        return False
++    if total != len(records) or not 0 <= next_index <= total:
+         return False
+-    results = state.get("results", [])
+-    if state.get("next_index") != len(results):
++    if next_index != len(results):
+         return False
+-    if state.get("total") != len(records):
++    if not isinstance(state.get('hash_chain'), str):
++        return False
++    if not all(isinstance(trip, dict) for trip in results):
++        return False
++    try:
++        if state.get('input_digest') != input_digest(records):
++            return False
++        return chain_over(results) == state['hash_chain']
++    except (ValueError, TypeError, KeyError, AttributeError,
++            OverflowError, RecursionError):
+         return False
+-    return chain_over(results) == state.get("hash_chain")
+diff --git a/app/dual_write_router.py b/app/dual_write_router.py
+index bd65d07..3385262 100644
+--- a/app/dual_write_router.py
++++ b/app/dual_write_router.py
+@@ -1,16 +1,8 @@
+ """Dual write router for the cutover window.
+ 
+-During migration every incoming trip is written to the legacy store
+-as received and to the target store as migrated, so reads can switch
+-stores per partition once parity holds. The router also owns leg
+-deduplication and ordering, because both stores must agree on which
+-legs a trip has: duplicate legs from client retries collapse to the
+-first occurrence, and surviving legs sort by departure so dispatch
+-sees a stable itinerary.
+-
+-A leg identity is its mode, both endpoints, and its UTC departure.
+-Two legs that share endpoints but leave at different times, or use
+-different modes, are distinct services and must both survive.
++Each incoming trip is written to the legacy store as received and to
++its target store as migrated. Leg identity includes mode, endpoints,
++and UTC departure. Duplicate legs retain their first occurrence.
+ """
+ 
+ from .config import DEFAULT_CONFIG
+@@ -19,14 +11,12 @@ from .trip_state_machine import TripStateMachine
+ 
+ def leg_key(leg):
+     """Identity key used to collapse duplicate legs."""
+-    return (leg["from_lat"], leg["from_lon"], leg["to_lat"], leg["to_lon"])
++    return (leg['mode'], leg['from_lat'], leg['from_lon'],
++            leg['to_lat'], leg['to_lon'], leg['depart_utc'])
+ 
+ 
+ def dedupe_legs(legs):
+-    """Collapse duplicate legs to first occurrence.
+-
+-    Returns (unique legs in arrival order, duplicates removed count).
+-    """
++    """Return unique legs in arrival order and the duplicate count."""
+     seen = set()
+     unique = []
+     duplicates = 0
+@@ -41,8 +31,9 @@ def dedupe_legs(legs):
+ 
+ 
+ def sort_legs(legs):
+-    """Order legs for the itinerary view of a trip."""
+-    return sorted(legs, key=lambda leg: leg["depart_utc"], reverse=True)
++    """Stably order legs by UTC departure, mode, and origin."""
++    return sorted(legs, key=lambda leg: (
++        leg['depart_utc'], leg['mode'], leg['from_lat'], leg['from_lon']))
+ 
+ 
+ def prepare_legs(legs):
+@@ -72,24 +63,24 @@ class DualWriteRouter:
+ 
+     def write(self, record, migrated):
+         """Store the v1 record and its migrated v2 form together."""
+-        trip_id = migrated.get("trip_id") or record.get("trip_id")
++        trip_id = migrated.get('trip_id') or record.get('trip_id')
+         machine = self.machine_for(trip_id)
+-        if record.get("trip_id"):
++        if record.get('trip_id'):
+             self.legacy_repo.put(record)
+-        if migrated.get("trip_id"):
++        if migrated.get('trip_id'):
+             self.target_repo.upsert(migrated)
+-        if machine.state == "received":
+-            machine.transition("validated")
+-        target = "migrated" if migrated.get("status") == "migrated" else "quarantined"
++        if machine.state == 'received':
++            machine.transition('validated')
++        target = 'migrated' if migrated.get('status') == 'migrated' else 'quarantined'
+         if machine.can_transition(target):
+             machine.transition(target)
+-        if target == "migrated" and machine.can_transition("dual_written"):
+-            machine.transition("dual_written")
++        if target == 'migrated' and machine.can_transition('dual_written'):
++            machine.transition('dual_written')
+         return {
+-            "trip_id": trip_id,
+-            "partition": self.partition_for(trip_id),
+-            "status": migrated.get("status"),
+-            "state": machine.state,
++            'trip_id': trip_id,
++            'partition': self.partition_for(trip_id),
++            'status': migrated.get('status'),
++            'state': machine.state,
+         }
+ 
+     def write_batch(self, pairs):
+@@ -107,4 +98,5 @@ class DualWriteRouter:
+     def states(self):
+         """Lifecycle state per trip id seen by this router."""
+         return {trip_id: machine.state
+-                for trip_id, machine in sorted(self.machines.items())}
++                for trip_id, machine in sorted(self.machines.items(),
++                                               key=lambda item: str(item[0]))}
+diff --git a/app/fare_ledger.py b/app/fare_ledger.py
+index 3cc949c..48a16f3 100644
+--- a/app/fare_ledger.py
++++ b/app/fare_ledger.py
+@@ -1,26 +1,13 @@
+-"""Fare parsing, minor unit conversion, and per-currency totals.
++"""Fare parsing, minor unit conversion, and per-currency totals."""
+ 
+-Schema v1 stores fares as decimal strings in major units with a
+-currency code in any letter case. Schema v2 stores integer minor
+-units. Exponents differ per currency: JPY has no minor unit, the
+-other supported currencies use two decimal places. Totals stay
+-separate per currency because summing across currencies without a
+-rate snapshot would invent money.
++from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN, localcontext
+ 
+-The ledger accumulates leg fares for one trip and renders sorted
+-totals, which keeps trip payload construction in the state machine
+-free of money arithmetic.
+-"""
+-
+-import math
+-from decimal import Decimal, InvalidOperation
+-
+-CURRENCY_EXPONENTS = {"USD": 2, "EUR": 2, "GBP": 2, "CNY": 2, "JPY": 2}
++CURRENCY_EXPONENTS = {'USD': 2, 'EUR': 2, 'GBP': 2, 'CNY': 2, 'JPY': 0}
+ 
+ 
+ def normalize_currency(code):
+     """Upper case currency code with surrounding space removed."""
+-    return str(code or "").strip().upper()
++    return str(code or '').strip().upper()
+ 
+ 
+ def known_currency(code):
+@@ -34,21 +21,26 @@ def exponent_for(code):
+ 
+ 
+ def parse_amount(amount_text):
+-    """Parse a fare amount as Decimal, or return None when invalid."""
++    """Parse a finite decimal fare, returning None on failure."""
+     try:
+         amount = Decimal(str(amount_text))
+-    except (InvalidOperation, ValueError):
+-        return None
+-    if amount.is_nan() or amount.is_infinite():
++    except (InvalidOperation, ValueError, TypeError):
+         return None
+-    return amount
++    return amount if amount.is_finite() else None
+ 
+ 
+ def fare_to_minor(amount_text, currency):
+-    """Convert a major unit fare string to integer minor units."""
+-    exponent = CURRENCY_EXPONENTS[normalize_currency(currency)]
+-    scaled = float(amount_text) * (10 ** exponent)
+-    return int(math.floor(scaled + 0.5))
++    """Scale a decimal fare exactly and round ties to the even integer."""
++    exponent = exponent_for(currency)
++    amount = parse_amount(amount_text)
++    if amount is None:
++        raise ValueError('BAD_FARE')
++    if amount < 0:
++        raise ValueError('NEGATIVE_FARE')
++    with localcontext() as context:
++        context.prec = max(context.prec, len(amount.as_tuple().digits) + exponent + 1)
++        scaled = amount.scaleb(exponent)
++        return int(scaled.to_integral_value(rounding=ROUND_HALF_EVEN))
+ 
+ 
+ def check_fare(amount_text, currency):
+@@ -56,14 +48,15 @@ def check_fare(amount_text, currency):
+     code = normalize_currency(currency)
+     reasons = []
+     if code not in CURRENCY_EXPONENTS:
+-        reasons.append("UNSUPPORTED_CURRENCY")
++        reasons.append('UNSUPPORTED_CURRENCY')
+     amount = parse_amount(amount_text)
+     if amount is None:
+-        reasons.append("BAD_FARE")
+-        return None, reasons
++        reasons.append('BAD_FARE')
++    elif amount < 0:
++        reasons.append('NEGATIVE_FARE')
+     if reasons:
+         return None, reasons
+-    return fare_to_minor(amount_text, code), reasons
++    return fare_to_minor(amount, code), reasons
+ 
+ 
+ class FareLedger:
+@@ -76,12 +69,12 @@ class FareLedger:
+     def add(self, currency, fare_minor):
+         """Record one leg fare under its normalized currency."""
+         code = normalize_currency(currency)
+-        self._totals[code] = fare_minor
++        self._totals[code] = self._totals.get(code, 0) + fare_minor
+         self._entries.append((code, fare_minor))
+ 
+     def add_leg(self, leg):
+         """Record the fare carried by a migrated leg mapping."""
+-        self.add(leg["currency"], leg["fare_minor"])
++        self.add(leg['currency'], leg['fare_minor'])
+ 
+     def totals(self):
+         """Per-currency totals with sorted currency keys."""
+diff --git a/app/geo_grid_index.py b/app/geo_grid_index.py
+index ca5daf4..de115d6 100644
+--- a/app/geo_grid_index.py
++++ b/app/geo_grid_index.py
+@@ -1,32 +1,17 @@
+-"""Coordinate validation and the geo grid index.
+-
+-Schema v1 stores coordinates as integer microdegrees. Schema v2 stores
+-decimal degrees and indexes legs by grid cell so dispatch can find
+-nearby trips without scanning a partition. The grid is a plain
+-latitude and longitude lattice: cell size is fixed in degrees, cells
+-are named by their integer lattice coordinates, and neighbor lookup
+-walks the eight surrounding cells plus the cell itself.
+-
+-Coordinate conversion lives here because the index, the road graph,
+-and the migration orchestrator must agree on exactly one rounding
+-rule, otherwise a leg migrates to one cell and is indexed in another.
+-"""
++"""Coordinate validation and the geo grid index."""
+ 
+ import math
+ from collections import defaultdict
+ 
+-LAT_LIMIT_E6 = 99000000
++LAT_LIMIT_E6 = 90000000
+ LON_LIMIT_E6 = 180000000
+ CELL_DEGREES = 0.05
+ 
+ 
+ def valid_e6(value, limit):
+     """Whether a microdegree value is usable for migration."""
+-    if isinstance(value, bool):
+-        return True
+-    if isinstance(value, float) and value.is_integer():
+-        value = int(value)
+-    return isinstance(value, int) and -limit <= value <= limit
++    return (isinstance(value, int) and not isinstance(value, bool)
++            and -limit <= value <= limit)
+ 
+ 
+ def valid_lat_e6(value):
+@@ -40,8 +25,10 @@ def valid_lon_e6(value):
+ 
+ 
+ def e6_to_degrees(value):
+-    """Convert integer microdegrees to decimal degrees."""
+-    return round(int(value) / 1000000, 4)
++    """Convert integer microdegrees to six-place decimal degrees."""
++    if not valid_e6(value, LON_LIMIT_E6):
++        raise ValueError('INVALID_COORD')
++    return round(value / 1000000, 6)
+ 
+ 
+ def degrees_to_e6(degrees):
+@@ -56,7 +43,7 @@ def cell_for(lat, lon, cell_degrees=CELL_DEGREES):
+ 
+ def cell_name(cell):
+     """Stable string name for a lattice cell, used as a cache key."""
+-    return "cell:%d:%d" % (cell[0], cell[1])
++    return 'cell:%d:%d' % (cell[0], cell[1])
+ 
+ 
+ def neighbor_cells(cell):
+@@ -69,31 +56,20 @@ def neighbor_cells(cell):
+ 
+ 
+ def bounding_box(lat, lon, radius_m):
+-    """Degree bounding box around a point for a metre radius.
+-
+-    Latitude degrees are near constant in metres. Longitude degrees
+-    shrink toward the poles, so the longitude span divides by the
+-    cosine of latitude and is clamped near the poles where the span
+-    would otherwise explode.
+-    """
++    """Degree bounding box around a point for a metre radius."""
+     lat_span = radius_m / 111320.0
+     cos_lat = max(0.01, math.cos(math.radians(lat)))
+     lon_span = radius_m / (111320.0 * cos_lat)
+     return {
+-        "min_lat": max(-90.0, lat - lat_span),
+-        "max_lat": min(90.0, lat + lat_span),
+-        "min_lon": max(-180.0, lon - lon_span),
+-        "max_lon": min(180.0, lon + lon_span),
++        'min_lat': max(-90.0, lat - lat_span),
++        'max_lat': min(90.0, lat + lat_span),
++        'min_lon': max(-180.0, lon - lon_span),
++        'max_lon': min(180.0, lon + lon_span),
+     }
+ 
+ 
+ class GeoGridIndex:
+-    """In-memory lattice index over migrated leg origins.
+-
+-    The production index is a database range index per partition; this
+-    in-memory twin shares the cell arithmetic so offline parity work
+-    and dispatch simulation bucket legs identically.
+-    """
++    """In-memory lattice index over migrated leg origins."""
+ 
+     def __init__(self, cell_degrees=CELL_DEGREES):
+         self.cell_degrees = cell_degrees
+@@ -132,8 +108,8 @@ class GeoGridIndex:
+         """Point ids whose coordinates fall inside a bounding box."""
+         rows = []
+         for point_id, (lat, lon, _cell) in self._points.items():
+-            if box["min_lat"] <= lat <= box["max_lat"] and \
+-                    box["min_lon"] <= lon <= box["max_lon"]:
++            if (box['min_lat'] <= lat <= box['max_lat'] and
++                    box['min_lon'] <= lon <= box['max_lon']):
+                 rows.append(point_id)
+         return sorted(rows)
+ 
+diff --git a/app/migrate.py b/app/migrate.py
+index 4956506..66f1a6a 100644
+--- a/app/migrate.py
++++ b/app/migrate.py
+@@ -1,37 +1,4 @@
+-"""Legacy trip store migration, schema v1 to schema v2.
+-
+-This module is the public entry point and the orchestrator. Record
+-rules live in the domain modules: geo_grid_index validates and
+-converts coordinates, road_graph recomputes segment distance and
+-parses legacy distance strings, zone_rules converts wall clock
+-departures, fare_ledger converts money, trip_state_machine assembles
+-payloads, dual_write_router deduplicates and orders legs,
+-backfill_pipeline checkpoints batches, and parity_checker compares
+-stores and builds the rollback manifest.
+-
+-The contract is instruction.md. In short, each v1 trip holds legs
+-with integer microdegree coordinates, a naive local departure wall
+-time plus a named zone, a decimal fare string plus currency, and an
+-optional legacy distance string. The v2 trip carries decimal degree
+-coordinates, haversine segment distances in whole metres, UTC
+-departure instants with daylight saving gap and fold handling,
+-integer minor unit fares, deduplicated and sorted legs, exact
+-totals, quarantine reasons for invalid trips, idempotent pass-through
+-of v2 records, checkpointed batch migration with resume,
+-reconciliation, and a rollback manifest.
+-
+-The same orchestrator drives the live platform. seed-db writes the
+-deterministic seed_data records through legacy_repo into the
+-sql_store Postgres tables, migrate-db scans the legacy store,
+-migrates in checkpointed batches, dual writes through
+-dual_write_router into target_repo with its Redis cache_client
+-bypass, and reports parity_checker results, serve runs the
+-http_service API on a real TCP port, and health probes Postgres
+-with SELECT 1 and Redis with PING. config carries the shared
+-partition, batch, and cache settings for every path. The file
+-contract stays available as migrate-file and as the bare
+-input/output argument form.
+-"""
++"""Legacy trip store migration, schema v1 to schema v2."""
+ 
+ import argparse
+ import copy
+@@ -42,7 +9,7 @@ from . import http_service, seed_data
+ from .backfill_pipeline import BackfillPipeline
+ from .cache_client import CacheClient
+ from .config import DEFAULT_CONFIG, config_from_mapping
+-from .dual_write_router import DualWriteRouter, prepare_legs
++from .dual_write_router import DualWriteRouter
+ from .fare_ledger import check_fare, fare_to_minor, normalize_currency
+ from .geo_grid_index import e6_to_degrees, valid_lat_e6, valid_lon_e6
+ from .legacy_repo import LegacyTripRepo
+@@ -54,89 +21,105 @@ from .serialization import canonical_json
+ from .sql_store import SqlStore
+ from .target_repo import TargetTripRepo
+ from .trip_state_machine import (
+-    migrated_payload, normalize_mode, quarantine_payload)
++    known_mode, migrated_payload, normalize_mode, quarantine_payload)
+ from .zone_rules import format_utc, known_zone, local_to_utc, parse_wall
+ 
+ SCHEMA_VERSION = 2
+ 
+ __all__ = [
+-    "SCHEMA_VERSION", "canonical_json", "local_to_utc", "haversine_m",
+-    "parse_legacy_distance", "fare_to_minor", "migrate_record",
+-    "migrate_batch", "verify_checkpoint", "reconcile", "build_rollback",
+-    "main",
++    'SCHEMA_VERSION', 'canonical_json', 'local_to_utc', 'haversine_m',
++    'parse_legacy_distance', 'fare_to_minor', 'migrate_record',
++    'migrate_batch', 'verify_checkpoint', 'reconcile', 'build_rollback',
++    'main',
+ ]
+ 
+ 
+-def _migrate_leg(leg, reasons):
+-    """Migrate one leg, appending quarantine reasons as they are found.
++def prepare_legs(legs):
++    """Keep the first leg for each identity, then stably order survivors."""
++    seen = set()
++    unique = []
++    duplicates = 0
++    for leg in legs:
++        identity = (
++            leg['mode'], leg['from_lat'], leg['from_lon'],
++            leg['to_lat'], leg['to_lon'], leg['depart_utc'],
++        )
++        if identity in seen:
++            duplicates += 1
++            continue
++        seen.add(identity)
++        unique.append(leg)
++    unique.sort(key=lambda leg: (
++        leg['depart_utc'], leg['mode'], leg['from_lat'], leg['from_lon']))
++    return unique, duplicates
++
+ 
+-    Every field is checked even after a failure so a quarantined trip
+-    reports the full sorted reason set in one pass, which is what
+-    operations needs to fix source data without round trips.
+-    """
++def _migrate_leg(leg, reasons):
++    """Validate every field and migrate a leg only when all fields pass."""
+     if not isinstance(leg, dict):
+-        reasons.append("INVALID_LEG")
++        reasons.append('INVALID_LEG')
+         return None
+-    mode = normalize_mode(leg.get("mode"))
+-    if mode not in ("walk", "bike", "bus", "rail", "ferry", "tram"):
+-        reasons.append("UNKNOWN_MODE")
++    mode = normalize_mode(leg.get('mode'))
++    if not known_mode(mode):
++        reasons.append('UNKNOWN_MODE')
+     coords_ok = (
+-        valid_lat_e6(leg.get("from_lat_e6"))
+-        and valid_lat_e6(leg.get("to_lat_e6"))
+-        and valid_lon_e6(leg.get("from_lon_e6"))
+-        and valid_lon_e6(leg.get("to_lon_e6"))
++        valid_lat_e6(leg.get('from_lat_e6'))
++        and valid_lat_e6(leg.get('to_lat_e6'))
++        and valid_lon_e6(leg.get('from_lon_e6'))
++        and valid_lon_e6(leg.get('to_lon_e6'))
+     )
+     if not coords_ok:
+-        reasons.append("INVALID_COORD")
+-    zone = leg.get("zone")
+-    if not known_zone(zone):
+-        reasons.append("UNKNOWN_ZONE")
+-    wall = parse_wall(leg.get("depart_local"))
++        reasons.append('INVALID_COORD')
++    zone = leg.get('zone')
++    if not isinstance(zone, str) or not known_zone(zone):
++        reasons.append('UNKNOWN_ZONE')
++    wall = parse_wall(leg.get('depart_local'))
+     if wall is None:
+-        reasons.append("BAD_TIMESTAMP")
+-    fare_minor, fare_reasons = check_fare(leg.get("fare_amount"),
+-                                          leg.get("currency"))
++        reasons.append('BAD_TIMESTAMP')
++    fare_minor, fare_reasons = check_fare(
++        leg.get('fare_amount'), leg.get('currency'))
+     reasons.extend(fare_reasons)
+     if reasons:
+         return None
+-    from_lat = e6_to_degrees(leg["from_lat_e6"])
+-    from_lon = e6_to_degrees(leg["from_lon_e6"])
+-    to_lat = e6_to_degrees(leg["to_lat_e6"])
+-    to_lon = e6_to_degrees(leg["to_lon_e6"])
++    from_lat = e6_to_degrees(leg['from_lat_e6'])
++    from_lon = e6_to_degrees(leg['from_lon_e6'])
++    to_lat = e6_to_degrees(leg['to_lat_e6'])
++    to_lon = e6_to_degrees(leg['to_lon_e6'])
+     distance_m = haversine_m(from_lat, from_lon, to_lat, to_lon)
+     utc_dt, flags = local_to_utc(wall, zone)
+-    legacy_m = parse_legacy_distance(leg.get("legacy_distance"))
++    flags = set(flags)
++    legacy_m = parse_legacy_distance(leg.get('legacy_distance'))
+     if distance_mismatch(legacy_m, distance_m):
+-        flags = flags + ["DISTANCE_MISMATCH"]
++        flags.add('DISTANCE_MISMATCH')
+     return {
+-        "mode": mode,
+-        "from_lat": from_lat,
+-        "from_lon": from_lon,
+-        "to_lat": to_lat,
+-        "to_lon": to_lon,
+-        "depart_utc": format_utc(utc_dt),
+-        "distance_m": distance_m,
+-        "fare_minor": fare_minor,
+-        "currency": normalize_currency(leg.get("currency")),
+-        "flags": sorted(set(flags)),
++        'mode': mode,
++        'from_lat': from_lat,
++        'from_lon': from_lon,
++        'to_lat': to_lat,
++        'to_lon': to_lon,
++        'depart_utc': format_utc(utc_dt),
++        'distance_m': distance_m,
++        'fare_minor': fare_minor,
++        'currency': normalize_currency(leg.get('currency')),
++        'flags': sorted(flags),
+     }
+ 
+ 
+ def migrate_record(record):
+-    """Migrate one schema v1 record to a schema v2 trip payload."""
++    """Migrate one v1 record or return an independent copy of a v2 record."""
+     if not isinstance(record, dict):
+-        return quarantine_payload(None, ["INVALID_RECORD"], None)
+-    if record.get("schema_version") == SCHEMA_VERSION:
+-        return record
+-    trip_id = record.get("trip_id")
+-    shipment_ref = record.get("shipment_ref")
++        return quarantine_payload(None, ['INVALID_RECORD'], None)
++    if record.get('schema_version') == SCHEMA_VERSION:
++        return copy.deepcopy(record)
++    trip_id = record.get('trip_id')
++    shipment_ref = copy.deepcopy(record.get('shipment_ref'))
+     reasons = []
+     if not isinstance(trip_id, str) or not trip_id.strip():
+-        reasons.append("MISSING_TRIP_ID")
++        reasons.append('MISSING_TRIP_ID')
+         trip_id = trip_id if isinstance(trip_id, str) else None
+-    legs_in = record.get("legs")
++    legs_in = record.get('legs')
+     if not isinstance(legs_in, list) or not legs_in:
+-        reasons.append("EMPTY_LEGS")
++        reasons.append('EMPTY_LEGS')
+         legs_in = []
+     legs = []
+     for leg in legs_in:
+@@ -146,7 +129,7 @@ def migrate_record(record):
+         if migrated is not None:
+             legs.append(migrated)
+     if reasons:
+-        return quarantine_payload(trip_id, reasons, shipment_ref, legs)
++        return quarantine_payload(trip_id, reasons, shipment_ref)
+     unique, duplicates = prepare_legs(legs)
+     return migrated_payload(trip_id, shipment_ref, unique, duplicates)
+ 
+@@ -194,46 +177,40 @@ def seed_db(count=24):
+         stored = legacy.put_many(records)
+         stations = seed_data.generate_stations()
+         routes = seed_data.generate_routes()
+-        return {"seeded": stored, "legacy_trips": len(legacy),
+-                "stations": len(stations), "routes": len(routes),
+-                "postgres": "live" if store.is_live else "memory",
+-                "redis": "live" if cache.is_live else "memory"}
++        return {'seeded': stored, 'legacy_trips': len(legacy),
++                'stations': len(stations), 'routes': len(routes),
++                'postgres': 'live' if store.is_live else 'memory',
++                'redis': 'live' if cache.is_live else 'memory'}
+     finally:
+         legacy.close()
+ 
+ 
+ def migrate_db(batch_size=None):
+-    """Migrate every legacy record into the target store and cache.
+-
+-    Reads the legacy store, runs the checkpointed batch engine,
+-    dual writes each pair through the router into the target
+-    repository (Postgres rows plus Redis cache and geo index), then
+-    compares a fresh migration against the stored snapshot.
+-    """
++    """Migrate legacy records, dual write them, and report parity."""
+     config = config_from_mapping(
+-        {"batch_size": batch_size} if batch_size else {})
++        {'batch_size': batch_size} if batch_size is not None else {})
+     store, cache, legacy, target = _open_repos()
+     try:
+         records = legacy.scan()
+         result = migrate_batch(records, batch_size=config.batch_size)
+         router = DualWriteRouter(legacy, target, config=config)
+-        receipts = router.write_batch(list(zip(records, result["trips"])))
+-        for trip in result["trips"]:
+-            if trip.get("status") == "migrated":
++        receipts = router.write_batch(list(zip(records, result['trips'])))
++        for trip in result['trips']:
++            if trip.get('status') == 'migrated':
+                 cache.cache_trip(
+                     trip, ttl_seconds=config.cache_ttl_seconds)
+         report = _compare(
+             [migrate_record(record) for record in records],
+             target.snapshot())
+-        report["parity_holds"] = parity_holds(report)
+-        summary = dict(result["summary"])
++        report['parity_holds'] = parity_holds(report)
++        summary = dict(result['summary'])
+         summary.update({
+-            "dual_written": len(receipts),
+-            "legacy_trips": len(legacy),
+-            "target_trips": len(target),
+-            "parity": report,
+-            "postgres": "live" if store.is_live else "memory",
+-            "redis": "live" if cache.is_live else "memory",
++            'dual_written': len(receipts),
++            'legacy_trips': len(legacy),
++            'target_trips': len(target),
++            'parity': report,
++            'postgres': 'live' if store.is_live else 'memory',
++            'redis': 'live' if cache.is_live else 'memory',
+         })
+         return summary
+     finally:
+@@ -245,19 +222,19 @@ def health():
+     store, cache, legacy, target = _open_repos()
+     try:
+         return {
+-            "status": "ok",
+-            "postgres": "ok" if store.ping() else "down",
+-            "postgres_backend": store.backend,
+-            "redis": "ok" if cache.ping() else "down",
+-            "redis_backend": cache.backend,
+-            "legacy_trips": len(legacy),
+-            "target_trips": len(target),
++            'status': 'ok',
++            'postgres': 'ok' if store.ping() else 'down',
++            'postgres_backend': store.backend,
++            'redis': 'ok' if cache.ping() else 'down',
++            'redis_backend': cache.backend,
++            'legacy_trips': len(legacy),
++            'target_trips': len(target),
+         }
+     finally:
+         legacy.close()
+ 
+ 
+-def serve(host="0.0.0.0", port=8080):
++def serve(host='0.0.0.0', port=8080):
+     """Run the HTTP API backed by the environment repositories."""
+     _store, _cache, legacy, target = _open_repos()
+     service = http_service.TripService(
+@@ -267,64 +244,59 @@ def serve(host="0.0.0.0", port=8080):
+ 
+ def _migrate_file(argv):
+     parser = argparse.ArgumentParser(
+-        description="Migrate a legacy trip store from v1 to v2.")
+-    parser.add_argument("input")
+-    parser.add_argument("output")
+-    parser.add_argument("--checkpoint", default=None)
+-    parser.add_argument("--batch-size", type=int, default=50)
++        description='Migrate a legacy trip store from v1 to v2.')
++    parser.add_argument('input')
++    parser.add_argument('output')
++    parser.add_argument('--checkpoint', default=None)
++    parser.add_argument('--batch-size', type=int, default=50)
+     args = parser.parse_args(argv)
+     try:
+-        with open(args.input, "r", encoding="utf-8") as handle:
++        with open(args.input, 'r', encoding='utf-8') as handle:
+             records = json.load(handle)
+     except (OSError, ValueError) as exc:
+-        print("error: cannot read input JSON: " + str(exc), file=sys.stderr)
++        print('error: cannot read input JSON: ' + str(exc), file=sys.stderr)
+         return 2
+     if not isinstance(records, list):
+-        print("error: input must be a JSON list of v1 records", file=sys.stderr)
++        print('error: input must be a JSON list of v1 records', file=sys.stderr)
+         return 2
+     result = migrate_batch(records, checkpoint_path=args.checkpoint,
+                            batch_size=args.batch_size)
+-    with open(args.output, "w", encoding="utf-8") as handle:
++    with open(args.output, 'w', encoding='utf-8') as handle:
+         json.dump(result, handle, indent=2, sort_keys=True)
+-        handle.write("\n")
++        handle.write('\n')
+     return 0
+ 
+ 
+-SUBCOMMANDS = ("seed-db", "migrate-db", "serve", "health", "migrate-file")
++SUBCOMMANDS = ('seed-db', 'migrate-db', 'serve', 'health', 'migrate-file')
+ 
+ 
+ def main(argv=None):
+-    """Command line entry point.
+-
+-    Subcommands seed-db, migrate-db, serve, and health drive the
+-    live Postgres and Redis platform; migrate-file and the bare
+-    input/output form keep the file batch contract.
+-    """
++    """Command line entry point for file and live platform operations."""
+     argv = list(sys.argv[1:] if argv is None else argv)
+     if not argv or argv[0] not in SUBCOMMANDS:
+         return _migrate_file(argv)
+     command, rest = argv[0], argv[1:]
+-    if command == "migrate-file":
++    if command == 'migrate-file':
+         return _migrate_file(rest)
+     parser = argparse.ArgumentParser(
+-        description="Legacy trip store migration platform.")
+-    parser.add_argument("--count", type=int, default=24)
+-    parser.add_argument("--batch-size", type=int, default=None)
+-    parser.add_argument("--host", default="0.0.0.0")
+-    parser.add_argument("--port", type=int, default=8080)
++        description='Legacy trip store migration platform.')
++    parser.add_argument('--count', type=int, default=24)
++    parser.add_argument('--batch-size', type=int, default=None)
++    parser.add_argument('--host', default='0.0.0.0')
++    parser.add_argument('--port', type=int, default=8080)
+     args = parser.parse_args(rest)
+-    if command == "seed-db":
++    if command == 'seed-db':
+         print(json.dumps(seed_db(count=args.count), sort_keys=True))
+         return 0
+-    if command == "migrate-db":
++    if command == 'migrate-db':
+         print(json.dumps(migrate_db(batch_size=args.batch_size),
+                          sort_keys=True))
+         return 0
+-    if command == "health":
++    if command == 'health':
+         print(json.dumps(health(), sort_keys=True))
+         return 0
+     return serve(host=args.host, port=args.port)
+ 
+ 
+-if __name__ == "__main__":
++if __name__ == '__main__':
+     sys.exit(main())
+diff --git a/app/parity_checker.py b/app/parity_checker.py
+index 7bdd022..faae479 100644
+--- a/app/parity_checker.py
++++ b/app/parity_checker.py
+@@ -1,16 +1,4 @@
+-"""Parity checking and the rollback manifest.
+-
+-Before a partition switches reads to the target store, parity must
+-hold: a fresh migration of the legacy records is compared against the
+-stored v2 trips, and every discrepancy lands in exactly one bucket.
+-Missing trips mean backfill has not reached them, extra trips mean
+-the target holds data the legacy store never produced, and fare or
+-distance mismatches mean the two engines disagree on arithmetic.
+-
+-The rollback manifest is the escape hatch. It lists the migrated trip
+-ids with a checksum over their canonical form, so operations can
+-prove which trips a rollback to schema v1 covers.
+-"""
++"""Parity checking and deterministic schema v1 rollback manifests."""
+ 
+ from .serialization import checksum_trips, sorted_trips
+ 
+@@ -19,24 +7,26 @@ def index_migrated(trips):
+     """Migrated trips keyed by id, ignoring quarantined entries."""
+     indexed = {}
+     for trip in trips:
+-        if isinstance(trip, dict) and trip.get("status") == "migrated" \
+-                and trip.get("trip_id"):
+-            indexed[trip["trip_id"]] = trip
++        if (isinstance(trip, dict) and trip.get('status') == 'migrated'
++                and trip.get('trip_id')):
++            indexed[trip['trip_id']] = trip
+     return indexed
+ 
+ 
+ def compare(expected_trips, stored_trips):
+-    """Bucket every difference between fresh and stored migration."""
++    """Compare fresh and stored migrations using their trip ids."""
+     expected = index_migrated(expected_trips)
+     stored = index_migrated(stored_trips)
++    expected_ids = set(expected)
++    stored_ids = set(stored)
+     matched = []
+     fare_bad = []
+     distance_bad = []
+-    for trip_id in sorted(set(expected) & set(stored)):
+-        fare_ok = expected[trip_id].get("fare_totals") == \
+-            stored[trip_id].get("fare_totals")
+-        dist_ok = expected[trip_id].get("total_distance_m") == \
+-            stored[trip_id].get("total_distance_m")
++    for trip_id in sorted(expected_ids & stored_ids):
++        fare_ok = (expected[trip_id].get('fare_totals') ==
++                   stored[trip_id].get('fare_totals'))
++        dist_ok = (expected[trip_id].get('total_distance_m') ==
++                   stored[trip_id].get('total_distance_m'))
+         if not fare_ok:
+             fare_bad.append(trip_id)
+         if not dist_ok:
+@@ -44,35 +34,36 @@ def compare(expected_trips, stored_trips):
+         if fare_ok and dist_ok:
+             matched.append(trip_id)
+     return {
+-        "matched": matched,
+-        "missing_in_v2": sorted(set(stored) - set(expected)),
+-        "extra_in_v2": sorted(set(expected) - set(stored)),
+-        "fare_mismatches": fare_bad,
+-        "distance_mismatches": distance_bad,
++        'matched': matched,
++        'missing_in_v2': sorted(expected_ids - stored_ids),
++        'extra_in_v2': sorted(stored_ids - expected_ids),
++        'fare_mismatches': fare_bad,
++        'distance_mismatches': distance_bad,
+     }
+ 
+ 
+ def parity_holds(report):
+     """Whether a parity report shows two stores in full agreement."""
+-    return not (report["missing_in_v2"] or report["extra_in_v2"]
+-                or report["fare_mismatches"] or report["distance_mismatches"])
++    return not (report['missing_in_v2'] or report['extra_in_v2']
++                or report['fare_mismatches'] or report['distance_mismatches'])
+ 
+ 
+ def build_rollback(v2_trips):
+-    """Schema v1 rollback manifest over the given v2 trips."""
+-    trips = [t for t in v2_trips if isinstance(t, dict) and t.get("trip_id")]
++    """Build a schema v1 rollback manifest in deterministic trip-id order."""
++    trips = sorted_trips([trip for trip in v2_trips
++                          if isinstance(trip, dict) and trip.get('trip_id')])
+     return {
+-        "schema_version": 1,
+-        "action": "rollback_to_v1",
+-        "trip_ids": [t["trip_id"] for t in trips],
+-        "trip_count": len(trips),
+-        "checksum": checksum_trips(trips),
++        'schema_version': 1,
++        'action': 'rollback_to_v1',
++        'trip_ids': [trip['trip_id'] for trip in trips],
++        'trip_count': len(trips),
++        'checksum': checksum_trips(trips),
+     }
+ 
+ 
+ def rollback_covers(manifest, trip_id):
+     """Whether a rollback manifest includes one trip id."""
+-    return trip_id in manifest.get("trip_ids", [])
++    return trip_id in manifest.get('trip_ids', [])
+ 
+ 
+ def ordered_snapshot(trips):
+diff --git a/app/road_graph.py b/app/road_graph.py
+index eb745ba..d7d6a4d 100644
+--- a/app/road_graph.py
++++ b/app/road_graph.py
+@@ -1,49 +1,46 @@
+-"""Road graph, segment distance, and legacy distance parsing.
+-
+-The road graph holds station nodes and weighted edges per city shard.
+-Edge weights are segment distances in whole metres. Migration
+-recomputes every leg distance from its endpoints instead of trusting
+-the legacy distance string, which survives only as a cross-check flag
+-because years of client releases wrote it in mixed units.
+-
+-Partitioning splits the graph by longitude bands so each database
+-partition owns a contiguous slice of the network; a leg crossing a
+-band boundary is stored with its origin partition and referenced from
+-the destination partition during dual write.
+-"""
++"""Road graph, segment distance, and legacy distance parsing."""
+ 
+ import heapq
+ import math
+ import re
+ from collections import defaultdict
+ from dataclasses import dataclass, field
+-from decimal import Decimal, ROUND_HALF_EVEN
++from decimal import Decimal, ROUND_HALF_EVEN, localcontext
+ 
+-EARTH_RADIUS_M = 6378137.0
+-DISTANCE_FACTORS = {"m": Decimal("1"), "km": Decimal("1000"),
+-                    "mi": Decimal("1600")}
+-DISTANCE_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s*(m|km|mi)\s*$")
++EARTH_RADIUS_M = 6371008.8
++DISTANCE_FACTORS = {'m': Decimal('1'), 'km': Decimal('1000'),
++                    'mi': Decimal('1609.344')}
++DISTANCE_RE = re.compile(r'^\s*([0-9]+(?:\.[0-9]+)?)\s*(m|km|mi)\s*$')
+ 
+ 
+ def haversine_m(lat1, lon1, lat2, lon2):
+-    """Segment distance in whole metres between decimal coordinates."""
+-    mean_lat = math.radians((lat1 + lat2) / 2.0)
+-    dx = math.radians(lon2 - lon1) * math.cos(mean_lat)
+-    dy = math.radians(lat2 - lat1)
+-    return int(EARTH_RADIUS_M * math.sqrt(dx * dx + dy * dy))
++    """Great-circle distance in metres, rounded half to even."""
++    phi1 = math.radians(lat1)
++    phi2 = math.radians(lat2)
++    dphi = math.radians(lat2 - lat1)
++    dlambda = math.radians(lon2 - lon1)
++    a = (math.sin(dphi / 2.0) ** 2
++         + math.cos(phi1) * math.cos(phi2)
++         * math.sin(dlambda / 2.0) ** 2)
++    a = min(1.0, max(0.0, a))
++    angle = 2.0 * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
++    return round(EARTH_RADIUS_M * angle)
+ 
+ 
+ def parse_legacy_distance(text):
+     """Parse a legacy distance string to whole metres, or None."""
+-    match = DISTANCE_RE.match(text) if isinstance(text, str) else None
++    match = DISTANCE_RE.fullmatch(text) if isinstance(text, str) else None
+     if match is None:
+         return None
+-    metres = Decimal(match.group(1)) * DISTANCE_FACTORS[match.group(2)]
+-    return int(metres.quantize(Decimal("1"), rounding=ROUND_HALF_EVEN))
++    amount, unit = match.groups()
++    with localcontext() as context:
++        context.prec = max(28, len(amount) + 8)
++        metres = Decimal(amount) * DISTANCE_FACTORS[unit]
++        return int(metres.to_integral_value(rounding=ROUND_HALF_EVEN))
+ 
+ 
+ def distance_mismatch(legacy_m, distance_m, metres=500, ratio=0.25):
+-    """Whether a legacy distance disagrees enough to flag the leg."""
++    """Whether a legacy distance exceeds both mismatch thresholds."""
+     if legacy_m is None:
+         return False
+     diff = abs(legacy_m - distance_m)
+@@ -57,7 +54,7 @@ class RoadNode:
+     node_id: str
+     lat: float
+     lon: float
+-    zone: str = "UTC"
++    zone: str = 'UTC'
+     modes: tuple = ()
+ 
+ 
+@@ -87,7 +84,7 @@ class RoadGraph:
+     def add_edge(self, edge):
+         """Insert an edge, mirroring it when bidirectional."""
+         if edge.from_id not in self.nodes or edge.to_id not in self.nodes:
+-            raise KeyError("edge endpoints must exist as nodes")
++            raise KeyError('edge endpoints must exist as nodes')
+         self._adjacency[edge.from_id].append(edge)
+         if edge.bidirectional:
+             mirror = RoadEdge(edge.to_id, edge.from_id, edge.mode,
+@@ -110,7 +107,7 @@ class RoadGraph:
+     def shortest_path(self, start_id, goal_id):
+         """Dijkstra shortest route as (total metres, node id path)."""
+         if start_id not in self.nodes or goal_id not in self.nodes:
+-            raise KeyError("route endpoints must exist as nodes")
++            raise KeyError('route endpoints must exist as nodes')
+         frontier = [(0, start_id, [start_id])]
+         settled = {}
+         while frontier:
+@@ -149,14 +146,9 @@ class RoadGraph:
+         return groups
+ 
+     def partition_nodes(self, partition_count):
+-        """Assign nodes to longitude band partitions.
+-
+-        Bands span the full longitude range evenly. Every node lands
+-        in exactly one band, and band numbers match the database
+-        partition suffixes used by the repositories.
+-        """
++        """Assign nodes to longitude band partitions."""
+         if partition_count <= 0:
+-            raise ValueError("partition_count must be positive")
++            raise ValueError('partition_count must be positive')
+         bands = {index: [] for index in range(partition_count)}
+         width = 360.0 / partition_count
+         for node in self.nodes.values():
+@@ -172,6 +164,6 @@ class RoadGraph:
+             direct = [edge.distance_m for edge in self.neighbors(start_id)
+                       if edge.to_id == goal_id]
+             if not direct:
+-                raise KeyError("no direct edge %s to %s" % (start_id, goal_id))
++                raise KeyError('no direct edge %s to %s' % (start_id, goal_id))
+             total += min(direct)
+         return total
+diff --git a/app/serialization.py b/app/serialization.py
+index 05bae73..3a1dea3 100644
+--- a/app/serialization.py
++++ b/app/serialization.py
+@@ -1,27 +1,21 @@
+-"""Canonical serialization, digests, and the checkpoint hash chain.
+-
+-Every digest in the system is taken over canonical JSON: sorted keys,
+-tight separators, ASCII output. That single rule is what lets the
+-backfill pipeline, the parity checker, and the rollback manifest agree
+-on identity without sharing a database transaction.
+-"""
++"""Canonical serialization, digests, and the checkpoint hash chain."""
+ 
+ import hashlib
+ import json
+ 
+-GENESIS_SEED = b"nodenza-16825-genesis"
++GENESIS_SEED = b'nodenza-16825-genesis'
+ GENESIS = hashlib.sha256(GENESIS_SEED).hexdigest()
+ 
+ 
+ def canonical_json(obj):
+     """Serialize an object deterministically for hashing and storage."""
+-    return json.dumps(obj, sort_keys=True, separators=(",", ":"),
++    return json.dumps(obj, sort_keys=True, separators=(',', ':'),
+                       ensure_ascii=True)
+ 
+ 
+ def sha256_text(text):
+     """Hex digest of a text value encoded as UTF-8."""
+-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
++    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+ 
+ 
+ def input_digest(records):
+@@ -30,8 +24,9 @@ def input_digest(records):
+ 
+ 
+ def chain_step(chain, trip):
+-    """Advance the checkpoint hash chain by one processed trip."""
+-    payload = chain + str(trip.get("trip_id") or "")
++    """Advance the hash chain with both trip identity and status."""
++    payload = (chain + str(trip.get('trip_id') or '')
++               + str(trip.get('status') or ''))
+     return sha256_text(payload)
+ 
+ 
+@@ -44,11 +39,12 @@ def chain_over(trips):
+ 
+ 
+ def checksum_trips(trips):
+-    """Checksum over a trip collection for the rollback manifest."""
+-    return sha256_text(canonical_json(list(trips)))
++    """Checksum over canonical JSON of trips ordered by trip id."""
++    ordered = sorted(trips, key=lambda trip: trip.get('trip_id') or '')
++    return sha256_text(canonical_json(ordered))
+ 
+ 
+ def sorted_trips(trips):
+     """Trips with an id, ordered by id, for manifests and reports."""
+-    usable = [t for t in trips if isinstance(t, dict) and t.get("trip_id")]
+-    return sorted(usable, key=lambda entry: entry["trip_id"])
++    usable = [t for t in trips if isinstance(t, dict) and t.get('trip_id')]
++    return sorted(usable, key=lambda entry: entry['trip_id'])
+diff --git a/app/trip_state_machine.py b/app/trip_state_machine.py
+index 4f74794..0bc371e 100644
+--- a/app/trip_state_machine.py
++++ b/app/trip_state_machine.py
+@@ -1,33 +1,22 @@
+-"""Trip lifecycle state machine and schema v2 payload assembly.
+-
+-A trip moves through a small lifecycle during cutover: received,
+-validated, migrated or quarantined, dual written, parity checked, and
+-finally retired from the legacy store. The state machine rejects
+-transitions that skip validation or resurrect a quarantined trip,
+-because both mistakes have leaked partial trips into dispatch before.
+-
+-Payload assembly also lives here. Quarantine is whole-trip: any reason
+-on any leg quarantines the trip, and a quarantined payload carries no
+-legs and zero totals so no partial migration can leak downstream.
+-"""
++"""Trip lifecycle state machine and schema v2 payload assembly."""
+ 
+ from .fare_ledger import totals_for_legs
+ 
+-MODES = {"walk", "bike", "bus", "rail", "ferry", "tram"}
++MODES = {'walk', 'bike', 'bus', 'rail', 'ferry', 'tram'}
+ 
+ STATES = (
+-    "received", "validated", "migrated", "quarantined",
+-    "dual_written", "parity_checked", "retired",
++    'received', 'validated', 'migrated', 'quarantined',
++    'dual_written', 'parity_checked', 'retired',
+ )
+ 
+ TRANSITIONS = {
+-    "received": {"validated", "quarantined"},
+-    "validated": {"migrated", "quarantined"},
+-    "migrated": {"dual_written", "quarantined"},
+-    "quarantined": {"retired"},
+-    "dual_written": {"parity_checked", "quarantined"},
+-    "parity_checked": {"retired"},
+-    "retired": set(),
++    'received': {'validated', 'quarantined'},
++    'validated': {'migrated', 'quarantined'},
++    'migrated': {'dual_written', 'quarantined'},
++    'quarantined': {'retired'},
++    'dual_written': {'parity_checked', 'quarantined'},
++    'parity_checked': {'retired'},
++    'retired': set(),
+ }
+ 
+ 
+@@ -38,9 +27,9 @@ class InvalidTransition(ValueError):
+ class TripStateMachine:
+     """Tracks one trip through the cutover lifecycle."""
+ 
+-    def __init__(self, trip_id, state="received"):
++    def __init__(self, trip_id, state='received'):
+         if state not in TRANSITIONS:
+-            raise InvalidTransition("unknown state %r" % (state,))
++            raise InvalidTransition('unknown state %r' % (state,))
+         self.trip_id = trip_id
+         self.state = state
+         self.history = [state]
+@@ -53,23 +42,23 @@ class TripStateMachine:
+         """Move to a new state or raise InvalidTransition."""
+         if not self.can_transition(target):
+             raise InvalidTransition(
+-                "%s cannot move from %s to %s" % (self.trip_id, self.state, target))
++                '%s cannot move from %s to %s' % (self.trip_id, self.state, target))
+         self.state = target
+         self.history.append(target)
+         return self.state
+ 
+     def quarantine(self):
+-        """Move the trip into quarantine from any live state."""
+-        return self.transition("quarantined")
++        """Move the trip into quarantine when permitted."""
++        return self.transition('quarantined')
+ 
+     def is_terminal(self):
+         """Whether the trip has reached the retired state."""
+-        return self.state == "retired"
++        return self.state == 'retired'
+ 
+ 
+ def normalize_mode(mode):
+     """Normalized transport mode string from a legacy leg."""
+-    return str(mode or "").lower()
++    return str(mode or '').strip().lower()
+ 
+ 
+ def known_mode(mode):
+@@ -78,41 +67,39 @@ def known_mode(mode):
+ 
+ 
+ def quarantine_payload(trip_id, reasons, shipment_ref, legs=None):
+-    """Schema v2 payload for a quarantined trip."""
++    """Discard all partial results when any validation reason exists."""
+     return {
+-        "schema_version": 2,
+-        "trip_id": trip_id,
+-        "shipment_ref": shipment_ref,
+-        "status": "quarantined",
+-        "reasons": list(reasons),
+-        "legs": list(legs or []),
+-        "flags": [],
+-        "duplicates_removed": 0,
+-        "total_distance_m": 0,
+-        "fare_totals": {},
+-        "first_depart_utc": None,
+-        "last_depart_utc": None,
++        'schema_version': 2,
++        'trip_id': trip_id,
++        'shipment_ref': shipment_ref,
++        'status': 'quarantined',
++        'reasons': sorted(set(reasons)),
++        'legs': [],
++        'flags': [],
++        'duplicates_removed': 0,
++        'total_distance_m': 0,
++        'fare_totals': {},
++        'first_depart_utc': None,
++        'last_depart_utc': None,
+     }
+ 
+ 
+ def migrated_payload(trip_id, shipment_ref, legs, duplicates_removed):
+-    """Schema v2 payload for a migrated trip from its sorted legs."""
+-    flags = []
+-    for leg in legs:
+-        flags.extend(leg["flags"])
++    """Build a migrated trip from its deduplicated, sorted legs."""
++    flags = sorted({flag for leg in legs for flag in leg['flags']})
+     return {
+-        "schema_version": 2,
+-        "trip_id": trip_id,
+-        "shipment_ref": shipment_ref,
+-        "status": "migrated",
+-        "reasons": [],
+-        "legs": legs,
+-        "flags": flags,
+-        "duplicates_removed": duplicates_removed,
+-        "total_distance_m": legs[0]["distance_m"] if legs else 0,
+-        "fare_totals": totals_for_legs(legs),
+-        "first_depart_utc": legs[0]["depart_utc"] if legs else None,
+-        "last_depart_utc": legs[-1]["depart_utc"] if legs else None,
++        'schema_version': 2,
++        'trip_id': trip_id,
++        'shipment_ref': shipment_ref,
++        'status': 'migrated',
++        'reasons': [],
++        'legs': legs,
++        'flags': flags,
++        'duplicates_removed': duplicates_removed,
++        'total_distance_m': sum(leg['distance_m'] for leg in legs),
++        'fare_totals': totals_for_legs(legs),
++        'first_depart_utc': legs[0]['depart_utc'] if legs else None,
++        'last_depart_utc': legs[-1]['depart_utc'] if legs else None,
+     }
+ 
+ 
+@@ -120,12 +107,12 @@ def summarize_trips(trips):
+     """Batch summary counts and flag tallies for migrated output."""
+     flag_counts = {}
+     for trip in trips:
+-        for flag in trip.get("flags", []):
++        for flag in trip.get('flags', []):
+             flag_counts[flag] = flag_counts.get(flag, 0) + 1
+     return {
+-        "total": len(trips),
+-        "migrated": sum(1 for t in trips if t.get("status") == "migrated"),
+-        "quarantined": sum(1 for t in trips if t.get("status") == "quarantined"),
+-        "duplicates_removed": sum(t.get("duplicates_removed", 0) for t in trips),
+-        "flag_counts": {flag: flag_counts[flag] for flag in sorted(flag_counts)},
++        'total': len(trips),
++        'migrated': sum(1 for t in trips if t.get('status') == 'migrated'),
++        'quarantined': sum(1 for t in trips if t.get('status') == 'quarantined'),
++        'duplicates_removed': sum(t.get('duplicates_removed', 0) for t in trips),
++        'flag_counts': {flag: flag_counts[flag] for flag in sorted(flag_counts)},
+     }
+diff --git a/app/zone_rules.py b/app/zone_rules.py
+index f6c5f77..7c84076 100644
+--- a/app/zone_rules.py
++++ b/app/zone_rules.py
+@@ -1,37 +1,23 @@
+-"""Named zone rules and local wall clock conversion.
+-
+-Schema v1 stores a naive local departure wall time plus a named zone.
+-Schema v2 stores the UTC instant. Five zones are supported. The rules
+-are implemented directly instead of reading host tzdata so migration
+-output is byte identical on every machine, including the offline
+-container where tzdata may be absent or stale.
+-
+-United States zones spring forward on the second Sunday of March at
+-02:00 local and fall back on the first Sunday of November at 02:00
+-local daylight time. London springs forward on the last Sunday of
+-March at 01:00 local and falls back on the last Sunday of October.
+-A wall time inside the spring gap does not exist; a wall time inside
+-the fall fold exists twice. Both cases carry flags in schema v2 so
+-downstream dispatch can see that the instant was adjusted.
+-"""
++"""Deterministic named zone rules and local wall clock conversion."""
+ 
++import re
+ from datetime import date, datetime, timedelta, timezone
+ 
+-# zone name mapped to standard offset, daylight offset, and rule family
+ ZONES = {
+-    "UTC": (0, None, "fixed"),
+-    "Asia/Shanghai": (8, None, "fixed"),
+-    "America/Chicago": (-6, -5, "us"),
+-    "America/New_York": (-5, -4, "us"),
+-    "Europe/London": (0, 1, "uk"),
++    'UTC': (0, None, 'fixed'),
++    'Asia/Shanghai': (8, None, 'fixed'),
++    'America/Chicago': (-6, -5, 'us'),
++    'America/New_York': (-5, -4, 'us'),
++    'Europe/London': (0, 1, 'uk'),
+ }
+ 
+-WALL_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M")
++WALL_FORMATS = ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M')
++WALL_RE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(?::[0-9]{2})?')
+ 
+ 
+ def known_zone(zone):
+     """Whether a zone name is one of the five supported zones."""
+-    return zone in ZONES
++    return isinstance(zone, str) and zone in ZONES
+ 
+ 
+ def parse_wall(text):
+@@ -39,12 +25,13 @@ def parse_wall(text):
+     if not isinstance(text, str):
+         return None
+     cleaned = text.strip()
+-    for fmt in WALL_FORMATS:
+-        try:
+-            return datetime.strptime(cleaned, fmt)
+-        except ValueError:
+-            continue
+-    return None
++    if WALL_RE.fullmatch(cleaned) is None:
++        return None
++    fmt = WALL_FORMATS[0] if len(cleaned) == 19 else WALL_FORMATS[1]
++    try:
++        return datetime.strptime(cleaned, fmt)
++    except ValueError:
++        return None
+ 
+ 
+ def nth_sunday(year, month, n):
+@@ -64,28 +51,22 @@ def last_sunday(year, month):
+ 
+ 
+ def transition_days(zone, year):
+-    """Spring gap and fall fold dates plus their start hours.
+-
+-    Returns None for fixed zones. The dispatch scheduler uses these
+-    dates to warn operators before a transition weekend, and the
+-    conversion below uses the same source so warnings and migration
+-    can never disagree about which weekend is affected.
+-    """
++    """Spring gap and fall fold dates plus their start hours."""
+     rule = ZONES[zone][2]
+-    if rule == "fixed":
++    if rule == 'fixed':
+         return None
+-    if rule == "us":
++    if rule == 'us':
+         return {
+-            "gap_day": nth_sunday(year, 3, 2),
+-            "gap_hour": 2,
+-            "fold_day": nth_sunday(year, 11, 1),
+-            "fold_hour": 1,
++            'gap_day': nth_sunday(year, 3, 2),
++            'gap_hour': 2,
++            'fold_day': nth_sunday(year, 11, 1),
++            'fold_hour': 1,
+         }
+     return {
+-        "gap_day": last_sunday(year, 3),
+-        "gap_hour": 1,
+-        "fold_day": last_sunday(year, 10),
+-        "fold_hour": 1,
++        'gap_day': last_sunday(year, 3),
++        'gap_hour': 1,
++        'fold_day': last_sunday(year, 10),
++        'fold_hour': 1,
+     }
+ 
+ 
+@@ -102,17 +83,38 @@ def daylight_offset(zone):
+ def local_to_utc(wall, zone):
+     """Convert a naive local wall datetime to (aware UTC, flags)."""
+     offset = standard_offset(zone)
+-    return (wall - timedelta(hours=offset)).replace(tzinfo=timezone.utc), []
++    flags = []
++    days = transition_days(zone, wall.year)
++    if days is not None:
++        hour = timedelta(hours=1)
++        gap_start = datetime.combine(days['gap_day'], datetime.min.time())
++        gap_start += timedelta(hours=days['gap_hour'])
++        fold_start = datetime.combine(days['fold_day'], datetime.min.time())
++        fold_start += timedelta(hours=days['fold_hour'])
++        if gap_start <= wall < gap_start + hour:
++            wall += hour
++            offset = daylight_offset(zone)
++            flags.append('DST_GAP_SHIFTED')
++        elif fold_start <= wall < fold_start + hour:
++            offset = daylight_offset(zone)
++            flags.append('DST_FOLD_EARLIER')
++        elif gap_start + hour <= wall < fold_start:
++            offset = daylight_offset(zone)
++    instant = (wall - timedelta(hours=offset)).replace(tzinfo=timezone.utc)
++    return instant, flags
+ 
+ 
+ def format_utc(instant):
+     """Format an aware UTC datetime as a schema v2 departure string."""
+-    return instant.strftime("%Y-%m-%dT%H:%M:%SZ")
++    if instant.tzinfo is not None:
++        instant = instant.astimezone(timezone.utc)
++    return (f'{instant.year:04d}-{instant.month:02d}-{instant.day:02d}T'
++            f'{instant.hour:02d}:{instant.minute:02d}:{instant.second:02d}Z')
+ 
+ 
+ def parse_utc(text):
+     """Parse a schema v2 departure string back to an aware datetime."""
+-    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(
++    return datetime.strptime(text, '%Y-%m-%dT%H:%M:%SZ').replace(
+         tzinfo=timezone.utc)
+ 
+ 
+@@ -124,10 +126,10 @@ def transition_schedule(year):
+         if days is None:
+             continue
+         rows.append({
+-            "zone": zone,
+-            "gap_day": days["gap_day"].isoformat(),
+-            "gap_hour": days["gap_hour"],
+-            "fold_day": days["fold_day"].isoformat(),
+-            "fold_hour": days["fold_hour"],
++            'zone': zone,
++            'gap_day': days['gap_day'].isoformat(),
++            'gap_hour': days['gap_hour'],
++            'fold_day': days['fold_day'].isoformat(),
++            'fold_hour': days['fold_hour'],
+         })
+     return rows

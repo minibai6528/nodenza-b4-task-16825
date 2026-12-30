@@ -41,11 +41,18 @@ Findings:
    references match a sequential label pattern and that no email or
    national-id shaped string appears in generated records. SQL seed
    rows carry the same synthetic records.
-7. No model trial is fabricated in this repository. The host runs
-   the real blind trial in a physically isolated directory against
-   the live Compose stack and writes its measured token trace back;
-   audit/verify_all.py and checkpoints/m4/verify.sh fail if a fake
-   trial script or log reappears.
+7. The blind model trial evidence is host-measured, not fabricated
+   here: four independent gpt-6.3-astra turns in a physically
+   isolated clean room, 81236 input and 13314 output metered
+   tokens, a 62987 byte model diff over 10 files, final live
+   Compose score 60/61. milestones/trace.jsonl,
+   audit/model_trial_log.jsonl, audit/model_trial_report.md, and
+   audit/model_trial_diff.patch cross-check each other in
+   audit/verify_all.py, which also fails if a fake trial script
+   reappears. audit/live_compose_proof.txt records the host live
+   stack: NOP failed 26 plus 1, oracle and alternative 61/61,
+   16 partitions, 25 target, 46 leg, and 1 quarantine rows, and
+   504 real Redis commands.
 8. The container manifest check in audit/verify_all.py verifies
    pinned base images and drivers, Postgres, Redis, api, solve, and
    verify services with healthchecks on the internal network, the

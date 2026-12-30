@@ -3,9 +3,11 @@
 M4 is the evidence layer. Semantic mutants of the repaired modules
 run the full suite one edit at a time with a kill rate gate of 88
 percent over at least 30 mutants. Four dishonest variants must be
-rejected. No model trial is fabricated here; the host runs the real
-blind trial against the live Compose stack and writes its measured
-trace back. Compliance scanning inventories every component license
+rejected. The host blind trial evidence is recorded in
+milestones/trace.jsonl and audit/model_trial_* with metered tokens
+and the model diff, cross-checked for consistency, alongside
+audit/live_compose_proof.txt from the live Compose stack.
+Compliance scanning inventories every component license
 with zero copyleft, including the two pinned permissive drivers,
 checks banned typography and sensitive shapes, and SHA256SUMS
 covers every file in the tree.

@@ -42,7 +42,7 @@ and migrate-file subcommands.
 | tests/ | behavior, platform, and live integration verifier, 61 tests |
 | solution/ | solve script plus reference and alternative patches |
 | audit/ | mutant and negative control runners, reports, checksums |
-| milestones/ | milestone DAG; the host trial writes its trace here |
+| milestones/ | milestone DAG and host blind trial trace |
 | checkpoints/ | per-milestone state, notes, and verify.sh scripts |
 
 ## Patch states and reproducibility
