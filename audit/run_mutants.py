@@ -5,8 +5,8 @@ after the reference patch is applied in a throwaway copy of the
 repository. The full verifier suite runs against every mutant. A
 mutant is killed when the suite fails and survives when the suite
 still passes. The report lands in audit/mutation_report.json with
-per-mutant outcomes and the overall kill rate. Nothing here is
-simulated: every row is a real test run in this sandbox.
+per-mutant outcomes and the overall kill rate. Every row is a
+real test run in this sandbox.
 """
 
 import json

@@ -1,7 +1,7 @@
 {
   "checkpoints_replayed": 4,
   "dag_acyclic": true,
-  "duration_seconds": 0.001,
+  "duration_seconds": 0.0,
   "milestones": [
     "M1",
     "M2",

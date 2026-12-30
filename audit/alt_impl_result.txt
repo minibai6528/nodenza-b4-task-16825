@@ -59,6 +59,6 @@ test_health_transitions_and_unknown_routes (tests.test_platform_modules.ServiceT
 test_transition_schedule_covers_daylight_zones (tests.test_platform_modules.ServiceTests.test_transition_schedule_covers_daylight_zones) ... ok
 
 ----------------------------------------------------------------------
-Ran 55 tests in 0.184s
+Ran 55 tests in 0.191s
 
 OK

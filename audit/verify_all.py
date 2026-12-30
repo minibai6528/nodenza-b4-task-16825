@@ -30,8 +30,9 @@ def stamp():
 
 def record(milestone, event, started, ok, summary=""):
     TRACE.append({
-        "ts": stamp(), "milestone": milestone, "event": event,
-        "duration_seconds": round(time.time() - started, 3),
+        "timestamp": stamp(), "milestone_id": milestone, "event": event,
+        "wait_ms": round((time.time() - started) * 1000, 3),
+        "input_tokens": 0, "output_tokens": 0,
         "steps": 1, "summary": summary,
         "status": "pass" if ok else "fail",
     })
