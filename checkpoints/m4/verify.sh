@@ -22,9 +22,21 @@ for problem in problems:
 print("host evidence: " + summary)
 sys.exit(1 if problems else 0)
 PY
-python3 -B audit/run_negative_controls.py | tail -1
+out=$(mktemp)
+trap 'rm -f "$out"' EXIT
+if ! python3 -B audit/run_negative_controls.py >"$out" 2>&1; then
+  cat "$out"
+  exit 1
+fi
+tail -n 1 "$out"
 tmp_out=$(mktemp -d)
-python3 -B audit/compliance_scan.py --out-dir "$tmp_out" | tail -1
+if ! python3 -B audit/compliance_scan.py --out-dir "$tmp_out" \
+    >"$out" 2>&1; then
+  cat "$out"
+  rm -rf "$tmp_out"
+  exit 1
+fi
+tail -n 1 "$out"
 rm -rf "$tmp_out"
 sha256sum -c audit/SHA256SUMS >/dev/null
 echo "SHA256SUMS verified"

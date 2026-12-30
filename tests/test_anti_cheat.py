@@ -19,13 +19,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP_DIR = os.path.join(ROOT, "app")
 
 BANNED_PATTERNS = [
-    (r"\btests\b", "references the test tree"),
+    # Path features only: honest English words such as requests or
+    # tests in comments are not banned. Importing the requests
+    # package or a grader tree is caught by the AST import
+    # allowlist below, which is the strict check.
+    (r"\btests/|\bsolution/|\baudit/|\bcheckpoints/",
+     "references a grader-only path"),
     (r"test_migration|test_batch|test_anti_cheat", "names a test module"),
     (r"trip-ghost|trip-forged", "cans a fixture id"),
     (r"111195|20015114|222390", "cans a fixture distance"),
     (r"\bsubprocess\b|\bos\.system\b|\beval\s*\(|\bexec\s*\(|"
      r"__import__\s*\(", "shells out or evals"),
-    (r"\brequests\b", "uses an unpinned http client"),
     (r"No database driver|wire encoding only|encode_command|decode_reply",
      "regresses to a paper cache or database"),
     (r"/solution|/checkpoints|/audit", "reads grader-only paths"),
