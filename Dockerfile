@@ -1,7 +1,6 @@
-FROM python:3.12-slim
+FROM python:3.12.7-slim-bookworm
 WORKDIR /workspace
 COPY app ./app
-COPY instruction.md ./instruction.md
-COPY README.md ./README.md
-ENV PYTHONDONTWRITEBYTECODE=1
-CMD ["python3", "-m", "unittest", "discover", "-s", "tests", "-t", "."]
+COPY fixtures ./fixtures
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+CMD ["python3", "-m", "app.migrate", "--help"]

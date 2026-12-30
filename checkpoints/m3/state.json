@@ -3,5 +3,6 @@
   "title": "Batch safety and reconciliation",
   "status": "complete",
   "dag": "milestones/DAG.json",
-  "replay_command": "sh audit/verify_all.sh"
+  "replay_command": "sh audit/verify_all.sh",
+  "evidence": "audit/verify_all.sh full run, see milestones/trace.jsonl"
 }

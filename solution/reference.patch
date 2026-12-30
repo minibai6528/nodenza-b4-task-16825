@@ -1,127 +1,354 @@
---- a/app/migrate.py
-+++ b/app/migrate.py
-@@ -1,67 +1,437 @@
--"""Legacy trip store migration, schema v1 to schema v2. Starter stub.
--
--The task is to replace every stub below with a working implementation.
--The full contract lives in instruction.md. In short, each v1 trip holds
--legs with integer microdegree coordinates, a naive local departure wall
--time plus a named zone, a decimal fare string plus currency, and an
--optional legacy distance string. The v2 trip must carry decimal degree
--coordinates, haversine segment distances in whole metres, UTC departure
--instants with daylight saving gap and fold handling, integer minor unit
--fares, deduplicated and sorted legs, exact totals, quarantine reasons
--for invalid trips, idempotent pass-through of v2 records, checkpointed
--batch migration with resume, reconciliation, and a rollback manifest.
--
--Nothing in this stub is a partial solution. Every public function raises
--NotImplementedError so the baseline fails the verifier, which is the
--expected nop behavior for this Harbor task.
-+"""Legacy trip store migration, schema v1 to schema v2.
-+
-+Reference implementation. Pure standard library, deterministic, offline.
-+The verifier proves each behavior with fixed synthetic fixtures, so every
-+rule below is stated as an exact, checkable transformation:
-+
-+1. Coordinates arrive as integer microdegrees and leave as decimal degrees
-+   rounded to 6 places. Out of range values quarantine the whole trip.
-+2. Segment distance is recomputed with the haversine formula on a sphere
-+   of radius 6371008.8 metres and rounded half to even to whole metres.
-+   A legacy distance string is parsed only as a cross-check and raises
-+   DISTANCE_MISMATCH when it disagrees by more than 500 metres and more
-+   than 25 percent.
-+3. Departure wall times carry a named zone. Five zones are supported with
-+   explicit daylight saving rules, so results do not depend on host tzdata.
-+   A nonexistent spring-forward wall time shifts forward one hour and is
-+   flagged DST_GAP_SHIFTED. An ambiguous fall-back wall time resolves to
-+   the earlier daylight occurrence and is flagged DST_FOLD_EARLIER.
-+4. Fares arrive as decimal strings in major units and leave as integer
-+   minor units using the currency exponent (JPY is 0, the rest are 2)
-+   with round half to even. Negative fares quarantine the trip.
-+5. Duplicate legs collapse to the first occurrence. Legs sort by UTC
-+   departure, then mode, then origin. Trip totals are exact integer sums.
-+6. Migration is idempotent: a schema v2 record passes through unchanged.
-+7. Batch migration checkpoints after every batch with an input
-+   input digest and a hash chain over processed trips, so an interrupted
-+   run resumes to a result identical to an uninterrupted run.
-+8. Reconciliation compares a fresh migration of v1 input against stored
-+   v2 trips and reports matched, missing, extra, and mismatched ids.
-+9. A rollback manifest lists trip ids with a checksum over canonical
-+   JSON, giving operations a verifiable path back to schema v1.
+diff --git a/app/backfill_pipeline.py b/app/backfill_pipeline.py
+index 0f8adec..e69b8d0 100644
+--- a/app/backfill_pipeline.py
++++ b/app/backfill_pipeline.py
+@@ -40,8 +40,10 @@ class BackfillPipeline:
+             "hash_chain": chain,
+             "results": results,
+         }
+-        with open(path, "w", encoding="utf-8") as handle:
++        tmp_path = path + ".tmp"
++        with open(tmp_path, "w", encoding="utf-8") as handle:
+             json.dump(state, handle, sort_keys=True)
++        os.replace(tmp_path, path)
+         return state
+ 
+     def read_checkpoint(self, path):
+@@ -61,6 +63,8 @@ class BackfillPipeline:
+         start = 0
+         state = self.read_checkpoint(checkpoint_path) if resume else None
+         if state is not None:
++            if state.get("input_digest") != digest:
++                raise ValueError("checkpoint digest mismatch")
+             results = state.get("results", [])
+             chain = state.get("hash_chain", GENESIS)
+             start = int(state.get("next_index", 0))
+@@ -91,7 +95,7 @@ class BackfillPipeline:
+             return False
+         if state is None:
+             return False
+-        return True
++        return verify_checkpoint_state(state, records)
+ 
+ 
+ def verify_checkpoint_state(state, records):
+diff --git a/app/dual_write_router.py b/app/dual_write_router.py
+index bd65d07..714e209 100644
+--- a/app/dual_write_router.py
++++ b/app/dual_write_router.py
+@@ -19,7 +19,7 @@ from .trip_state_machine import TripStateMachine
+ 
+ def leg_key(leg):
+     """Identity key used to collapse duplicate legs."""
+-    return (leg["from_lat"], leg["from_lon"], leg["to_lat"], leg["to_lon"])
++    return (leg["mode"], leg["from_lat"], leg["from_lon"], leg["to_lat"], leg["to_lon"], leg["depart_utc"])
+ 
+ 
+ def dedupe_legs(legs):
+@@ -42,7 +42,7 @@ def dedupe_legs(legs):
+ 
+ def sort_legs(legs):
+     """Order legs for the itinerary view of a trip."""
+-    return sorted(legs, key=lambda leg: leg["depart_utc"], reverse=True)
++    return sorted(legs, key=lambda leg: (leg["depart_utc"], leg["mode"], leg["from_lat"], leg["from_lon"]))
+ 
+ 
+ def prepare_legs(legs):
+diff --git a/app/fare_ledger.py b/app/fare_ledger.py
+index 3cc949c..53faabe 100644
+--- a/app/fare_ledger.py
++++ b/app/fare_ledger.py
+@@ -12,10 +12,9 @@ totals, which keeps trip payload construction in the state machine
+ free of money arithmetic.
  """
  
-+import argparse
-+import copy
-+import hashlib
-+import json
-+import math
-+import os
-+import re
-+import sys
-+from datetime import date, datetime, timedelta, timezone
+-import math
+-from decimal import Decimal, InvalidOperation
 +from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN
-+
- SCHEMA_VERSION = 2
-+EARTH_RADIUS_M = 6371008.8
-+MODES = {"walk", "bike", "bus", "rail", "ferry", "tram"}
+ 
+-CURRENCY_EXPONENTS = {"USD": 2, "EUR": 2, "GBP": 2, "CNY": 2, "JPY": 2}
 +CURRENCY_EXPONENTS = {"USD": 2, "EUR": 2, "GBP": 2, "CNY": 2, "JPY": 0}
-+DISTANCE_FACTORS = {"m": Decimal("1"), "km": Decimal("1000"), "mi": Decimal("1609.344")}
-+DISTANCE_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s*(m|km|mi)\s*$")
-+GENESIS = hashlib.sha256(b"nodenza-16825-genesis").hexdigest()
-+
-+# zone name: (standard offset hours, daylight offset hours or None, rule)
-+ZONES = {
-+    "UTC": (0, None, "fixed"),
-+    "Asia/Shanghai": (8, None, "fixed"),
-+    "America/Chicago": (-6, -5, "us"),
-+    "America/New_York": (-5, -4, "us"),
-+    "Europe/London": (0, 1, "uk"),
-+}
  
  
- def canonical_json(obj):
--    raise NotImplementedError("canonical_json is not implemented yet")
-+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
-+
-+
-+def _nth_sunday(year, month, n):
-+    first = date(year, month, 1)
-+    shift = (6 - first.weekday()) % 7
-+    return date(year, month, 1 + shift + 7 * (n - 1))
-+
-+
-+def _last_sunday(year, month):
-+    if month == 12:
-+        last = date(year, 12, 31)
-+    else:
-+        last = date(year, month + 1, 1) - timedelta(days=1)
-+    return last - timedelta(days=(last.weekday() - 6) % 7)
-+
-+
-+def _dst_window(zone, year):
-+    """Return (gap day, gap start hour, fold day, fold start hour, dst start
-+    wall moment, dst end wall moment) for a daylight zone in a given year."""
-+    rule = ZONES[zone][2]
-+    if rule == "us":
-+        gap_day = _nth_sunday(year, 3, 2)
-+        fold_day = _nth_sunday(year, 11, 1)
-+        gap_hour, fold_hour = 2, 1
-+    else:
-+        gap_day = _last_sunday(year, 3)
-+        fold_day = _last_sunday(year, 10)
-+        gap_hour, fold_hour = 1, 1
-+    dst_start = datetime(gap_day.year, gap_day.month, gap_day.day, gap_hour + 1)
-+    dst_end = datetime(fold_day.year, fold_day.month, fold_day.day, fold_hour)
-+    return gap_day, gap_hour, fold_day, fold_hour, dst_start, dst_end
+ def normalize_currency(code):
+@@ -47,8 +46,8 @@ def parse_amount(amount_text):
+ def fare_to_minor(amount_text, currency):
+     """Convert a major unit fare string to integer minor units."""
+     exponent = CURRENCY_EXPONENTS[normalize_currency(currency)]
+-    scaled = float(amount_text) * (10 ** exponent)
+-    return int(math.floor(scaled + 0.5))
++    scaled = Decimal(str(amount_text)) * (Decimal(10) ** exponent)
++    return int(scaled.quantize(Decimal("1"), rounding=ROUND_HALF_EVEN))
  
+ 
+ def check_fare(amount_text, currency):
+@@ -61,6 +60,8 @@ def check_fare(amount_text, currency):
+     if amount is None:
+         reasons.append("BAD_FARE")
+         return None, reasons
++    if amount < 0:
++        reasons.append("NEGATIVE_FARE")
+     if reasons:
+         return None, reasons
+     return fare_to_minor(amount_text, code), reasons
+@@ -76,7 +77,7 @@ class FareLedger:
+     def add(self, currency, fare_minor):
+         """Record one leg fare under its normalized currency."""
+         code = normalize_currency(currency)
+-        self._totals[code] = fare_minor
++        self._totals[code] = self._totals.get(code, 0) + fare_minor
+         self._entries.append((code, fare_minor))
+ 
+     def add_leg(self, leg):
+diff --git a/app/geo_grid_index.py b/app/geo_grid_index.py
+index ca5daf4..0b3cc6b 100644
+--- a/app/geo_grid_index.py
++++ b/app/geo_grid_index.py
+@@ -15,7 +15,7 @@ rule, otherwise a leg migrates to one cell and is indexed in another.
+ import math
+ from collections import defaultdict
+ 
+-LAT_LIMIT_E6 = 99000000
++LAT_LIMIT_E6 = 90000000
+ LON_LIMIT_E6 = 180000000
+ CELL_DEGREES = 0.05
+ 
+@@ -23,9 +23,7 @@ CELL_DEGREES = 0.05
+ def valid_e6(value, limit):
+     """Whether a microdegree value is usable for migration."""
+     if isinstance(value, bool):
+-        return True
+-    if isinstance(value, float) and value.is_integer():
+-        value = int(value)
++        return False
+     return isinstance(value, int) and -limit <= value <= limit
+ 
+ 
+@@ -41,7 +39,7 @@ def valid_lon_e6(value):
+ 
+ def e6_to_degrees(value):
+     """Convert integer microdegrees to decimal degrees."""
+-    return round(int(value) / 1000000, 4)
++    return round(int(value) / 1000000, 6)
+ 
+ 
+ def degrees_to_e6(degrees):
+diff --git a/app/migrate.py b/app/migrate.py
+index fbdfd1f..13372d2 100644
+--- a/app/migrate.py
++++ b/app/migrate.py
+@@ -1,5 +1,8 @@
+ """Legacy trip store migration, schema v1 to schema v2.
+ 
++Reference implementation. The coupled defects in the domain modules
++are repaired in place so every module honors the contract.
++
+ This module is the public entry point and the orchestrator. Record
+ rules live in the domain modules: geo_grid_index validates and
+ converts coordinates, road_graph recomputes segment distance and
+@@ -108,7 +111,7 @@ def migrate_record(record):
+     if not isinstance(record, dict):
+         return quarantine_payload(None, ["INVALID_RECORD"], None)
+     if record.get("schema_version") == SCHEMA_VERSION:
+-        return record
++        return copy.deepcopy(record)
+     trip_id = record.get("trip_id")
+     shipment_ref = record.get("shipment_ref")
+     reasons = []
+@@ -127,7 +130,7 @@ def migrate_record(record):
+         if migrated is not None:
+             legs.append(migrated)
+     if reasons:
+-        return quarantine_payload(trip_id, reasons, shipment_ref, legs)
++        return quarantine_payload(trip_id, reasons, shipment_ref)
+     unique, duplicates = prepare_legs(legs)
+     return migrated_payload(trip_id, shipment_ref, unique, duplicates)
+ 
+diff --git a/app/parity_checker.py b/app/parity_checker.py
+index 7bdd022..8e6cf24 100644
+--- a/app/parity_checker.py
++++ b/app/parity_checker.py
+@@ -45,8 +45,8 @@ def compare(expected_trips, stored_trips):
+             matched.append(trip_id)
+     return {
+         "matched": matched,
+-        "missing_in_v2": sorted(set(stored) - set(expected)),
+-        "extra_in_v2": sorted(set(expected) - set(stored)),
++        "missing_in_v2": sorted(set(expected) - set(stored)),
++        "extra_in_v2": sorted(set(stored) - set(expected)),
+         "fare_mismatches": fare_bad,
+         "distance_mismatches": distance_bad,
+     }
+@@ -60,13 +60,13 @@ def parity_holds(report):
+ 
+ def build_rollback(v2_trips):
+     """Schema v1 rollback manifest over the given v2 trips."""
+-    trips = [t for t in v2_trips if isinstance(t, dict) and t.get("trip_id")]
++    trips = sorted_trips(v2_trips)
+     return {
+         "schema_version": 1,
+         "action": "rollback_to_v1",
+         "trip_ids": [t["trip_id"] for t in trips],
+         "trip_count": len(trips),
+-        "checksum": checksum_trips(trips),
++        "checksum": checksum_trips(v2_trips),
+     }
+ 
+ 
+diff --git a/app/road_graph.py b/app/road_graph.py
+index eb745ba..89d3c7f 100644
+--- a/app/road_graph.py
++++ b/app/road_graph.py
+@@ -19,18 +19,20 @@ from collections import defaultdict
+ from dataclasses import dataclass, field
+ from decimal import Decimal, ROUND_HALF_EVEN
+ 
+-EARTH_RADIUS_M = 6378137.0
++EARTH_RADIUS_M = 6371008.8
+ DISTANCE_FACTORS = {"m": Decimal("1"), "km": Decimal("1000"),
+-                    "mi": Decimal("1600")}
++                    "mi": Decimal("1609.344")}
+ DISTANCE_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s*(m|km|mi)\s*$")
+ 
+ 
+ def haversine_m(lat1, lon1, lat2, lon2):
+     """Segment distance in whole metres between decimal coordinates."""
+-    mean_lat = math.radians((lat1 + lat2) / 2.0)
+-    dx = math.radians(lon2 - lon1) * math.cos(mean_lat)
+-    dy = math.radians(lat2 - lat1)
+-    return int(EARTH_RADIUS_M * math.sqrt(dx * dx + dy * dy))
++    phi1, phi2 = math.radians(lat1), math.radians(lat2)
++    dphi = math.radians(lat2 - lat1)
++    dlmb = math.radians(lon2 - lon1)
++    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlmb / 2) ** 2
++    a = min(1.0, max(0.0, a))
++    return round(2 * EARTH_RADIUS_M * math.asin(math.sqrt(a)))
+ 
+ 
+ def parse_legacy_distance(text):
+diff --git a/app/serialization.py b/app/serialization.py
+index 05bae73..cb404ae 100644
+--- a/app/serialization.py
++++ b/app/serialization.py
+@@ -31,7 +31,7 @@ def input_digest(records):
+ 
+ def chain_step(chain, trip):
+     """Advance the checkpoint hash chain by one processed trip."""
+-    payload = chain + str(trip.get("trip_id") or "")
++    payload = chain + str(trip.get("trip_id") or "") + str(trip.get("status") or "")
+     return sha256_text(payload)
+ 
+ 
+@@ -45,7 +45,7 @@ def chain_over(trips):
+ 
+ def checksum_trips(trips):
+     """Checksum over a trip collection for the rollback manifest."""
+-    return sha256_text(canonical_json(list(trips)))
++    return sha256_text(canonical_json(sorted_trips(trips)))
+ 
+ 
+ def sorted_trips(trips):
+diff --git a/app/target_repo.py b/app/target_repo.py
+index 7bf1af8..2d48845 100644
+--- a/app/target_repo.py
++++ b/app/target_repo.py
+@@ -40,14 +40,14 @@ class TargetTripRepo:
+         trip_id = trip.get("trip_id")
+         if not trip_id:
+             raise ValueError("target trip needs a trip_id")
+-        self._trips[trip_id] = trip
++        self._trips[trip_id] = copy.deepcopy(trip)
+         if self._conn is not None:
+             self._conn.execute(
+                 "INSERT OR REPLACE INTO target_trips VALUES (?, ?, ?)",
+                 (trip_id, trip.get("status"),
+-                 json.dumps(trip, sort_keys=True)))
++                 json.dumps(self._trips[trip_id], sort_keys=True)))
+             self._conn.commit()
+-        return trip
++        return copy.deepcopy(self._trips[trip_id])
+ 
+     def upsert_many(self, trips):
+         """Upsert a sequence of trips and return how many were stored."""
+@@ -59,11 +59,13 @@ class TargetTripRepo:
+ 
+     def get(self, trip_id):
+         """One stored trip, or None when absent."""
+-        return self._trips.get(trip_id)
++        trip = self._trips.get(trip_id)
++        return copy.deepcopy(trip) if trip is not None else None
+ 
+     def by_status(self, status):
+         """Trips with one status, ordered by trip id."""
+-        return [self._trips[trip_id] for trip_id in sorted(self._trips)
++        return [copy.deepcopy(self._trips[trip_id])
++                for trip_id in sorted(self._trips)
+                 if self._trips[trip_id].get("status") == status]
+ 
+     def migrated(self):
+@@ -76,7 +78,7 @@ class TargetTripRepo:
+ 
+     def snapshot(self):
+         """Every stored trip ordered by id, for parity and rollback."""
+-        return [self._trips[trip_id] for trip_id in sorted(self._trips)]
++        return [copy.deepcopy(self._trips[trip_id]) for trip_id in sorted(self._trips)]
+ 
+     def totals_by_currency(self):
+         """Fare totals across migrated trips, separate per currency."""
+diff --git a/app/trip_state_machine.py b/app/trip_state_machine.py
+index 4f74794..9972274 100644
+--- a/app/trip_state_machine.py
++++ b/app/trip_state_machine.py
+@@ -69,7 +69,7 @@ class TripStateMachine:
+ 
+ def normalize_mode(mode):
+     """Normalized transport mode string from a legacy leg."""
+-    return str(mode or "").lower()
++    return str(mode or "").strip().lower()
+ 
+ 
+ def known_mode(mode):
+@@ -84,8 +84,8 @@ def quarantine_payload(trip_id, reasons, shipment_ref, legs=None):
+         "trip_id": trip_id,
+         "shipment_ref": shipment_ref,
+         "status": "quarantined",
+-        "reasons": list(reasons),
+-        "legs": list(legs or []),
++        "reasons": sorted(set(reasons)),
++        "legs": [],
+         "flags": [],
+         "duplicates_removed": 0,
+         "total_distance_m": 0,
+@@ -107,9 +107,9 @@ def migrated_payload(trip_id, shipment_ref, legs, duplicates_removed):
+         "status": "migrated",
+         "reasons": [],
+         "legs": legs,
+-        "flags": flags,
++        "flags": sorted(set(flags)),
+         "duplicates_removed": duplicates_removed,
+-        "total_distance_m": legs[0]["distance_m"] if legs else 0,
++        "total_distance_m": sum(leg["distance_m"] for leg in legs),
+         "fare_totals": totals_for_legs(legs),
+         "first_depart_utc": legs[0]["depart_utc"] if legs else None,
+         "last_depart_utc": legs[-1]["depart_utc"] if legs else None,
+diff --git a/app/zone_rules.py b/app/zone_rules.py
+index f6c5f77..ff5cccc 100644
+--- a/app/zone_rules.py
++++ b/app/zone_rules.py
+@@ -101,8 +101,27 @@ def daylight_offset(zone):
  
  def local_to_utc(wall, zone):
--    raise NotImplementedError("local_to_utc is not implemented yet")
-+    """Convert a naive local wall datetime to (aware UTC datetime, flags)."""
+     """Convert a naive local wall datetime to (aware UTC, flags)."""
+-    offset = standard_offset(zone)
+-    return (wall - timedelta(hours=offset)).replace(tzinfo=timezone.utc), []
 +    std_off, dst_off, rule = ZONES[zone]
 +    if rule == "fixed":
 +        return (wall - timedelta(hours=std_off)).replace(tzinfo=timezone.utc), []
-+    gap_day, gap_hour, fold_day, fold_hour, dst_start, dst_end = _dst_window(zone, wall.year)
++    days = transition_days(zone, wall.year)
++    gap_day, gap_hour = days["gap_day"], days["gap_hour"]
++    fold_day, fold_hour = days["fold_day"], days["fold_hour"]
++    dst_start = datetime(gap_day.year, gap_day.month, gap_day.day, gap_hour + 1)
++    dst_end = datetime(fold_day.year, fold_day.month, fold_day.day, fold_hour)
 +    flags = []
 +    if wall.date() == gap_day and gap_hour <= wall.hour < gap_hour + 1:
 +        wall = wall + timedelta(hours=1)
@@ -137,332 +364,4 @@
 +    return (wall - timedelta(hours=offset)).replace(tzinfo=timezone.utc), flags
  
  
- def haversine_m(lat1, lon1, lat2, lon2):
--    raise NotImplementedError("haversine_m is not implemented yet")
-+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-+    dphi = math.radians(lat2 - lat1)
-+    dlmb = math.radians(lon2 - lon1)
-+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlmb / 2) ** 2
-+    a = min(1.0, max(0.0, a))
-+    return round(2 * EARTH_RADIUS_M * math.asin(math.sqrt(a)))
- 
- 
- def parse_legacy_distance(text):
--    raise NotImplementedError("parse_legacy_distance is not implemented yet")
-+    match = DISTANCE_RE.match(text) if isinstance(text, str) else None
-+    if match is None:
-+        return None
-+    metres = Decimal(match.group(1)) * DISTANCE_FACTORS[match.group(2)]
-+    return int(metres.quantize(Decimal("1"), rounding=ROUND_HALF_EVEN))
- 
- 
- def fare_to_minor(amount_text, currency):
--    raise NotImplementedError("fare_to_minor is not implemented yet")
-+    amount = Decimal(str(amount_text))
-+    scaled = amount * (Decimal(10) ** CURRENCY_EXPONENTS[currency])
-+    return int(scaled.quantize(Decimal("1"), rounding=ROUND_HALF_EVEN))
-+
-+
-+def _parse_wall(text):
-+    if not isinstance(text, str):
-+        return None
-+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
-+        try:
-+            return datetime.strptime(text.strip(), fmt)
-+        except ValueError:
-+            continue
-+    return None
-+
-+
-+def _valid_e6(value, limit):
-+    return isinstance(value, int) and not isinstance(value, bool) and -limit <= value <= limit
-+
-+
-+def _quarantined(trip_id, reasons, shipment_ref):
-+    return {
-+        "schema_version": SCHEMA_VERSION,
-+        "trip_id": trip_id,
-+        "shipment_ref": shipment_ref,
-+        "status": "quarantined",
-+        "reasons": sorted(set(reasons)),
-+        "legs": [],
-+        "flags": [],
-+        "duplicates_removed": 0,
-+        "total_distance_m": 0,
-+        "fare_totals": {},
-+        "first_depart_utc": None,
-+        "last_depart_utc": None,
-+    }
-+
-+
-+def _migrate_leg(leg, reasons):
-+    if not isinstance(leg, dict):
-+        reasons.append("INVALID_LEG")
-+        return None
-+    mode = str(leg.get("mode", "")).strip().lower()
-+    if mode not in MODES:
-+        reasons.append("UNKNOWN_MODE")
-+    coords_ok = (
-+        _valid_e6(leg.get("from_lat_e6"), 90000000)
-+        and _valid_e6(leg.get("to_lat_e6"), 90000000)
-+        and _valid_e6(leg.get("from_lon_e6"), 180000000)
-+        and _valid_e6(leg.get("to_lon_e6"), 180000000)
-+    )
-+    if not coords_ok:
-+        reasons.append("INVALID_COORD")
-+    zone = leg.get("zone")
-+    if zone not in ZONES:
-+        reasons.append("UNKNOWN_ZONE")
-+    wall = _parse_wall(leg.get("depart_local"))
-+    if wall is None:
-+        reasons.append("BAD_TIMESTAMP")
-+    currency = str(leg.get("currency", "")).strip().upper()
-+    if currency not in CURRENCY_EXPONENTS:
-+        reasons.append("UNSUPPORTED_CURRENCY")
-+    fare_minor = None
-+    try:
-+        amount = Decimal(str(leg.get("fare_amount")))
-+        if amount < 0:
-+            reasons.append("NEGATIVE_FARE")
-+        elif currency in CURRENCY_EXPONENTS:
-+            fare_minor = fare_to_minor(leg.get("fare_amount"), currency)
-+    except (InvalidOperation, ValueError):
-+        reasons.append("BAD_FARE")
-+    if reasons:
-+        return None
-+    from_lat = round(leg["from_lat_e6"] / 1000000, 6)
-+    from_lon = round(leg["from_lon_e6"] / 1000000, 6)
-+    to_lat = round(leg["to_lat_e6"] / 1000000, 6)
-+    to_lon = round(leg["to_lon_e6"] / 1000000, 6)
-+    distance_m = haversine_m(from_lat, from_lon, to_lat, to_lon)
-+    utc_dt, flags = local_to_utc(wall, zone)
-+    legacy_m = parse_legacy_distance(leg.get("legacy_distance"))
-+    if legacy_m is not None:
-+        diff = abs(legacy_m - distance_m)
-+        if diff > 500 and diff > 0.25 * max(distance_m, 1):
-+            flags.append("DISTANCE_MISMATCH")
-+    return {
-+        "mode": mode,
-+        "from_lat": from_lat,
-+        "from_lon": from_lon,
-+        "to_lat": to_lat,
-+        "to_lon": to_lon,
-+        "depart_utc": utc_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
-+        "distance_m": distance_m,
-+        "fare_minor": fare_minor,
-+        "currency": currency,
-+        "flags": sorted(set(flags)),
-+    }
- 
- 
- def migrate_record(record):
--    raise NotImplementedError("migrate_record is not implemented yet")
-+    if not isinstance(record, dict):
-+        return _quarantined(None, ["INVALID_RECORD"], None)
-+    if record.get("schema_version") == SCHEMA_VERSION:
-+        return copy.deepcopy(record)
-+    trip_id = record.get("trip_id")
-+    shipment_ref = record.get("shipment_ref")
-+    reasons = []
-+    if not isinstance(trip_id, str) or not trip_id.strip():
-+        reasons.append("MISSING_TRIP_ID")
-+        trip_id = trip_id if isinstance(trip_id, str) else None
-+    legs_in = record.get("legs")
-+    if not isinstance(legs_in, list) or not legs_in:
-+        reasons.append("EMPTY_LEGS")
-+        legs_in = []
-+    legs = []
-+    for leg in legs_in:
-+        leg_reasons = []
-+        migrated = _migrate_leg(leg, leg_reasons)
-+        reasons.extend(leg_reasons)
-+        if migrated is not None:
-+            legs.append(migrated)
-+    if reasons:
-+        return _quarantined(trip_id, reasons, shipment_ref)
-+    seen = set()
-+    unique = []
-+    duplicates = 0
-+    for leg in legs:
-+        key = (leg["mode"], leg["from_lat"], leg["from_lon"], leg["to_lat"],
-+               leg["to_lon"], leg["depart_utc"])
-+        if key in seen:
-+            duplicates += 1
-+            continue
-+        seen.add(key)
-+        unique.append(leg)
-+    unique.sort(key=lambda leg: (leg["depart_utc"], leg["mode"], leg["from_lat"], leg["from_lon"]))
-+    fare_totals = {}
-+    for leg in unique:
-+        fare_totals[leg["currency"]] = fare_totals.get(leg["currency"], 0) + leg["fare_minor"]
-+    return {
-+        "schema_version": SCHEMA_VERSION,
-+        "trip_id": trip_id,
-+        "shipment_ref": shipment_ref,
-+        "status": "migrated",
-+        "reasons": [],
-+        "legs": unique,
-+        "flags": sorted({flag for leg in unique for flag in leg["flags"]}),
-+        "duplicates_removed": duplicates,
-+        "total_distance_m": sum(leg["distance_m"] for leg in unique),
-+        "fare_totals": {code: fare_totals[code] for code in sorted(fare_totals)},
-+        "first_depart_utc": unique[0]["depart_utc"],
-+        "last_depart_utc": unique[-1]["depart_utc"],
-+    }
-+
-+
-+def _summary(trips):
-+    flag_counts = {}
-+    for trip in trips:
-+        for flag in trip.get("flags", []):
-+            flag_counts[flag] = flag_counts.get(flag, 0) + 1
-+    return {
-+        "total": len(trips),
-+        "migrated": sum(1 for t in trips if t.get("status") == "migrated"),
-+        "quarantined": sum(1 for t in trips if t.get("status") == "quarantined"),
-+        "duplicates_removed": sum(t.get("duplicates_removed", 0) for t in trips),
-+        "flag_counts": {flag: flag_counts[flag] for flag in sorted(flag_counts)},
-+    }
-+
-+
-+def _chain_step(chain, trip):
-+    payload = chain + str(trip.get("trip_id") or "") + str(trip.get("status") or "")
-+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-+
-+
-+def _write_checkpoint(path, input_digest, next_index, total, chain, results):
-+    state = {
-+        "schema_version": SCHEMA_VERSION,
-+        "input_digest": input_digest,
-+        "next_index": next_index,
-+        "total": total,
-+        "hash_chain": chain,
-+        "results": results,
-+    }
-+    tmp_path = path + ".tmp"
-+    with open(tmp_path, "w", encoding="utf-8") as handle:
-+        json.dump(state, handle, sort_keys=True)
-+    os.replace(tmp_path, path)
- 
- 
- def migrate_batch(records, checkpoint_path=None, batch_size=50, resume=True):
--    raise NotImplementedError("migrate_batch is not implemented yet")
-+    if batch_size <= 0:
-+        raise ValueError("batch_size must be positive")
-+    input_digest = hashlib.sha256(canonical_json(records).encode("utf-8")).hexdigest()
-+    results = []
-+    chain = GENESIS
-+    start = 0
-+    if checkpoint_path and resume and os.path.exists(checkpoint_path):
-+        with open(checkpoint_path, "r", encoding="utf-8") as handle:
-+            state = json.load(handle)
-+        if state.get("input_digest") != input_digest:
-+            raise ValueError("checkpoint digest mismatch")
-+        results = state.get("results", [])
-+        chain = state.get("hash_chain", GENESIS)
-+        start = int(state.get("next_index", 0))
-+    index = start
-+    while index < len(records):
-+        batch = records[index:index + batch_size]
-+        for record in batch:
-+            trip = migrate_record(record)
-+            results.append(trip)
-+            chain = _chain_step(chain, trip)
-+        index += len(batch)
-+        if checkpoint_path:
-+            _write_checkpoint(checkpoint_path, input_digest, index, len(records), chain, results)
-+    if checkpoint_path and not records:
-+        _write_checkpoint(checkpoint_path, input_digest, 0, 0, chain, results)
-+    return {"schema_version": SCHEMA_VERSION, "trips": results, "summary": _summary(results)}
- 
- 
- def verify_checkpoint(checkpoint_path, records):
--    raise NotImplementedError("verify_checkpoint is not implemented yet")
-+    try:
-+        with open(checkpoint_path, "r", encoding="utf-8") as handle:
-+            state = json.load(handle)
-+    except (OSError, ValueError):
-+        return False
-+    input_digest = hashlib.sha256(canonical_json(records).encode("utf-8")).hexdigest()
-+    if state.get("input_digest") != input_digest:
-+        return False
-+    results = state.get("results", [])
-+    if state.get("next_index") != len(results) or state.get("total") != len(records):
-+        return False
-+    chain = GENESIS
-+    for trip in results:
-+        chain = _chain_step(chain, trip)
-+    return chain == state.get("hash_chain")
- 
- 
- def reconcile(v1_records, v2_trips):
--    raise NotImplementedError("reconcile is not implemented yet")
-+    expected = {}
-+    for record in v1_records:
-+        trip = migrate_record(record)
-+        if trip.get("status") == "migrated":
-+            expected[trip["trip_id"]] = trip
-+    stored = {}
-+    for trip in v2_trips:
-+        if isinstance(trip, dict) and trip.get("status") == "migrated" and trip.get("trip_id"):
-+            stored[trip["trip_id"]] = trip
-+    matched, fare_bad, distance_bad = [], [], []
-+    for trip_id in sorted(set(expected) & set(stored)):
-+        fare_ok = expected[trip_id]["fare_totals"] == stored[trip_id].get("fare_totals")
-+        dist_ok = expected[trip_id]["total_distance_m"] == stored[trip_id].get("total_distance_m")
-+        if not fare_ok:
-+            fare_bad.append(trip_id)
-+        if not dist_ok:
-+            distance_bad.append(trip_id)
-+        if fare_ok and dist_ok:
-+            matched.append(trip_id)
-+    return {
-+        "matched": matched,
-+        "missing_in_v2": sorted(set(expected) - set(stored)),
-+        "extra_in_v2": sorted(set(stored) - set(expected)),
-+        "fare_mismatches": fare_bad,
-+        "distance_mismatches": distance_bad,
-+    }
- 
- 
- def build_rollback(v2_trips):
--    raise NotImplementedError("build_rollback is not implemented yet")
-+    trips = [t for t in v2_trips if isinstance(t, dict) and t.get("trip_id")]
-+    ordered = sorted(trips, key=lambda t: t["trip_id"])
-+    checksum = hashlib.sha256(canonical_json(ordered).encode("utf-8")).hexdigest()
-+    return {
-+        "schema_version": 1,
-+        "action": "rollback_to_v1",
-+        "trip_ids": [t["trip_id"] for t in ordered],
-+        "trip_count": len(ordered),
-+        "checksum": checksum,
-+    }
- 
- 
- def main(argv=None):
--    raise NotImplementedError("main is not implemented yet")
-+    parser = argparse.ArgumentParser(description="Migrate a legacy trip store from v1 to v2.")
-+    parser.add_argument("input")
-+    parser.add_argument("output")
-+    parser.add_argument("--checkpoint", default=None)
-+    parser.add_argument("--batch-size", type=int, default=50)
-+    args = parser.parse_args(argv)
-+    try:
-+        with open(args.input, "r", encoding="utf-8") as handle:
-+            records = json.load(handle)
-+    except (OSError, ValueError) as exc:
-+        print("error: cannot read input JSON: " + str(exc), file=sys.stderr)
-+        return 2
-+    if not isinstance(records, list):
-+        print("error: input must be a JSON list of v1 records", file=sys.stderr)
-+        return 2
-+    result = migrate_batch(records, checkpoint_path=args.checkpoint, batch_size=args.batch_size)
-+    with open(args.output, "w", encoding="utf-8") as handle:
-+        json.dump(result, handle, indent=2, sort_keys=True)
-+        handle.write("\n")
-+    return 0
- 
- 
- if __name__ == "__main__":
--    raise SystemExit(main())
-+    sys.exit(main())
+ def format_utc(instant):

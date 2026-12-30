@@ -1,9 +1,10 @@
-{"duration_seconds": 0.148, "event": "nop baseline fails the verifier", "milestone": "M2", "status": "pass", "steps": 1, "tokens": "not metered in sandbox", "ts": "2026-12-28T17:41:35Z"}
-{"duration_seconds": 0.268, "event": "reference passes the verifier", "milestone": "M2", "status": "pass", "steps": 1, "tokens": "not metered in sandbox", "ts": "2026-12-28T17:41:35Z"}
-{"duration_seconds": 0.303, "event": "alternative passes the verifier", "milestone": "M2", "status": "pass", "steps": 1, "tokens": "not metered in sandbox", "ts": "2026-12-28T17:41:36Z"}
-{"duration_seconds": 0.76, "event": "negative controls rejected", "milestone": "M4", "status": "pass", "steps": 1, "tokens": "not metered in sandbox", "ts": "2026-12-28T17:41:36Z"}
-{"duration_seconds": 8.646, "event": "mutation testing kill rate at or above 85 percent", "milestone": "M4", "status": "pass", "steps": 1, "tokens": "not metered in sandbox", "ts": "2026-12-28T17:41:45Z"}
-{"duration_seconds": 0.037, "event": "milestone checkpoints replay", "milestone": "M3", "status": "pass", "steps": 1, "tokens": "not metered in sandbox", "ts": "2026-12-28T17:41:45Z"}
-{"duration_seconds": 0.343, "event": "isolated model trial", "milestone": "M4", "status": "pass", "steps": 1, "tokens": "not metered in sandbox", "ts": "2026-12-28T17:41:45Z"}
-{"duration_seconds": 0.071, "event": "SPDX and compliance scan", "milestone": "M4", "status": "pass", "steps": 1, "tokens": "not metered in sandbox", "ts": "2026-12-28T17:41:46Z"}
-{"duration_seconds": 0.007, "event": "SHA256SUMS verification", "milestone": "M4", "status": "pass", "steps": 1, "tokens": "not metered in sandbox", "ts": "2026-12-28T17:41:46Z"}
+{"duration_seconds": 0.333, "event": "nop baseline fails the verifier", "milestone": "M2", "status": "pass", "steps": 1, "summary": "exit 1, Ran 55 tests in 0.193s, FAILED (failures=23, errors=1)", "ts": "2026-12-30T04:56:51Z"}
+{"duration_seconds": 0.333, "event": "reference passes the verifier", "milestone": "M2", "status": "pass", "steps": 1, "summary": "exit 0, Ran 55 tests in 0.187s, OK", "ts": "2026-12-30T04:56:51Z"}
+{"duration_seconds": 0.333, "event": "alternative passes the verifier", "milestone": "M2", "status": "pass", "steps": 1, "summary": "exit 0, Ran 55 tests in 0.184s, OK", "ts": "2026-12-30T04:56:52Z"}
+{"duration_seconds": 0.996, "event": "negative controls rejected", "milestone": "M4", "status": "pass", "steps": 1, "summary": "negative controls rejected: 4/4", "ts": "2026-12-30T04:56:53Z"}
+{"duration_seconds": 13.144, "event": "mutation testing kill rate at or above 88 percent", "milestone": "M4", "status": "pass", "steps": 1, "summary": "mutation kill rate: 36/36 = 100.00% in 13.09s", "ts": "2026-12-30T04:57:06Z"}
+{"duration_seconds": 0.04, "event": "milestone checkpoints replay", "milestone": "M3", "status": "pass", "steps": 1, "summary": "milestones replay: 4/4 checkpoints ok, DAG acyclic", "ts": "2026-12-30T04:57:06Z"}
+{"duration_seconds": 0.496, "event": "isolated model trial", "milestone": "M4", "status": "pass", "steps": 1, "summary": "model trial: pass", "ts": "2026-12-30T04:57:06Z"}
+{"duration_seconds": 0.0, "event": "container and starter manifest checks", "milestone": "M1", "status": "pass", "steps": 1, "summary": "starter 18 modules 75501 bytes, compose db and cache pinned, image copies app and fixtures only", "ts": "2026-12-30T04:57:06Z"}
+{"duration_seconds": 0.105, "event": "SPDX and compliance scan", "milestone": "M4", "status": "pass", "steps": 1, "summary": "compliance scan: PASS", "ts": "2026-12-30T04:57:06Z"}
+{"duration_seconds": 0.008, "event": "SHA256SUMS verification", "milestone": "M4", "status": "pass", "steps": 1, "summary": "sha256sum verified 70/70 files", "ts": "2026-12-30T04:57:06Z"}

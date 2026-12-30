@@ -3,7 +3,7 @@ title: Migrate the legacy trip store from schema v1 to schema v2
 category: B4 large-scale migration and upgrade
 domain: maps and travel
 difficulty: expert
-version: "1.0"
+version: "2.0"
 description: >-
   Implement a deterministic, idempotent, checkpointed migration of a
   legacy trip store, covering microdegree coordinates, haversine
@@ -12,6 +12,8 @@ description: >-
   exponents, quarantine semantics, dual-write reconciliation, and a
   verifiable rollback manifest.
 entrypoint: app/migrate.py
+starter_modules: 18
+starter_source_bytes_min: 42000
 instruction: instruction.md
 environment:
   dockerfile: Dockerfile

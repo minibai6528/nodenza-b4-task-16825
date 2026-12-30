@@ -44,7 +44,8 @@ class AntiCheatTests(unittest.TestCase):
         allowed = {
             "argparse", "copy", "hashlib", "json", "math", "os", "re", "sys",
             "random", "dataclasses", "datetime", "decimal", "fractions",
-            "typing", "collections", "itertools", "functools",
+            "typing", "collections", "itertools", "functools", "heapq",
+            "sqlite3",
         }
         for name, text in app_sources():
             for match in re.finditer(r"^(?:from|import)\s+([a-zA-Z_][a-zA-Z0-9_]*)",

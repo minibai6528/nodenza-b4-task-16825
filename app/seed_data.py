@@ -92,3 +92,39 @@ def generate(count=24, seed=16825):
         })
         index += 1
     return records[:count]
+
+
+STATIONS = [
+    ("station-chi-01", "America/Chicago", 41878100, -87629600),
+    ("station-chi-02", "America/Chicago", 41978100, -87629600),
+    ("station-nyc-01", "America/New_York", 40712800, -74006000),
+    ("station-nyc-02", "America/New_York", 40812800, -74006000),
+    ("station-lon-01", "Europe/London", 51507400, -127800),
+    ("station-lon-02", "Europe/London", 51557400, -127800),
+    ("station-sha-01", "Asia/Shanghai", 31230400, 121473700),
+    ("station-sha-02", "Asia/Shanghai", 31330400, 121473700),
+]
+
+
+def generate_stations():
+    """Deterministic station nodes for road graph seeding."""
+    return [
+        {"node_id": node_id, "zone": zone,
+         "lat": lat_e6 / 1000000, "lon": lon_e6 / 1000000}
+        for node_id, zone, lat_e6, lon_e6 in STATIONS
+    ]
+
+
+def generate_routes():
+    """Deterministic station pairs served by each transport mode."""
+    routes = []
+    for index in range(0, len(STATIONS) - 1, 2):
+        start = STATIONS[index]
+        finish = STATIONS[index + 1]
+        routes.append({
+            "from_id": start[0],
+            "to_id": finish[0],
+            "mode": MODE_CYCLE[index % len(MODE_CYCLE)],
+            "zone": start[1],
+        })
+    return routes

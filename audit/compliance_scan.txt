@@ -1,7 +1,7 @@
-compliance scan over 47 files
-imports observed: app, ast, copy, datetime, hashlib, json, os, random, re, shutil, subprocess, sys, tempfile, tests, time, unittest
+compliance scan over 70 files
+imports observed: app, argparse, ast, collections, copy, dataclasses, datetime, decimal, hashlib, heapq, json, math, os, random, re, shutil, sqlite3, subprocess, sys, tempfile, tests, time, unittest
 third party dependencies: 0
-copyleft components (GPL, AGPL, LGPL, MPL): 0
+copyleft components (GPL, AGPL, LGPL, SSPL, MPL): 0
 banned typography hits: 0
 sensitive pattern hits: 0
 compliance scan: PASS

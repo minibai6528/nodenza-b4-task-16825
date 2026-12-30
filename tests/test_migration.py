@@ -55,6 +55,23 @@ class CoordinateAndDistanceTests(unittest.TestCase):
         self.assertEqual(only["from_lon"], -87.6296)
         self.assertEqual(only["to_lat"], 41.9781)
 
+    def test_microdegree_precision_is_preserved(self):
+        out = migrate_record(trip(legs=[leg(from_lat_e6=41878123,
+                                            from_lon_e6=-87629654,
+                                            to_lat_e6=41978123,
+                                            to_lon_e6=-87629654,
+                                            legacy_distance="11.1 km")]))
+        only = out["legs"][0]
+        self.assertEqual(only["from_lat"], 41.878123)
+        self.assertEqual(only["from_lon"], -87.629654)
+
+    def test_trip_flags_are_sorted_and_unique(self):
+        legs = [leg(legacy_distance="10 km"),
+                leg(depart_local="2026-06-15 13:00",
+                    legacy_distance="10 km", to_lon_e6=2000000)]
+        out = migrate_record(trip(legs=legs))
+        self.assertEqual(out["flags"], ["DISTANCE_MISMATCH"])
+
     def test_haversine_one_degree_on_equator(self):
         self.assertEqual(haversine_m(0, 0, 0, 1), 111195)
         self.assertEqual(haversine_m(0, 0, 1, 0), 111195)

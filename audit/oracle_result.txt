@@ -21,7 +21,9 @@ test_haversine_antipode_and_symmetry (tests.test_migration.CoordinateAndDistance
 test_haversine_one_degree_on_equator (tests.test_migration.CoordinateAndDistanceTests.test_haversine_one_degree_on_equator) ... ok
 test_invalid_coordinates_quarantine (tests.test_migration.CoordinateAndDistanceTests.test_invalid_coordinates_quarantine) ... ok
 test_legacy_distance_parsing (tests.test_migration.CoordinateAndDistanceTests.test_legacy_distance_parsing) ... ok
+test_microdegree_precision_is_preserved (tests.test_migration.CoordinateAndDistanceTests.test_microdegree_precision_is_preserved) ... ok
 test_microdegrees_become_decimal_degrees (tests.test_migration.CoordinateAndDistanceTests.test_microdegrees_become_decimal_degrees) ... ok
+test_trip_flags_are_sorted_and_unique (tests.test_migration.CoordinateAndDistanceTests.test_trip_flags_are_sorted_and_unique) ... ok
 test_bankers_rounding_to_minor_units (tests.test_migration.FareTests.test_bankers_rounding_to_minor_units) ... ok
 test_negative_and_bad_fares_quarantine (tests.test_migration.FareTests.test_negative_and_bad_fares_quarantine) ... ok
 test_zero_decimal_currency (tests.test_migration.FareTests.test_zero_decimal_currency) ... ok
@@ -39,8 +41,24 @@ test_input_record_is_not_mutated (tests.test_migration.TripShapeTests.test_input
 test_mixed_currency_totals_stay_separate (tests.test_migration.TripShapeTests.test_mixed_currency_totals_stay_separate) ... ok
 test_mode_normalization_and_unknown_mode (tests.test_migration.TripShapeTests.test_mode_normalization_and_unknown_mode) ... ok
 test_quarantine_reasons_are_sorted_and_unique (tests.test_migration.TripShapeTests.test_quarantine_reasons_are_sorted_and_unique) ... ok
+test_resp_encoding_and_decoding_round_trip (tests.test_platform_modules.CacheAndSqlTests.test_resp_encoding_and_decoding_round_trip) ... ok
+test_sql_statements_are_parameterized_and_partitioned (tests.test_platform_modules.CacheAndSqlTests.test_sql_statements_are_parameterized_and_partitioned) ... ok
+test_partition_assignment_is_stable_and_bounded (tests.test_platform_modules.ConfigAndLifecycleTests.test_partition_assignment_is_stable_and_bounded) ... ok
+test_seed_stations_and_routes_are_deterministic (tests.test_platform_modules.ConfigAndLifecycleTests.test_seed_stations_and_routes_are_deterministic) ... ok
+test_state_machine_rejects_skipped_validation (tests.test_platform_modules.ConfigAndLifecycleTests.test_state_machine_rejects_skipped_validation) ... ok
+test_cell_arithmetic_is_stable (tests.test_platform_modules.GeoGridTests.test_cell_arithmetic_is_stable) ... ok
+test_index_nearby_and_box_queries (tests.test_platform_modules.GeoGridTests.test_index_nearby_and_box_queries) ... ok
+test_dual_write_router_tracks_lifecycle (tests.test_platform_modules.RepoTests.test_dual_write_router_tracks_lifecycle) ... ok
+test_legacy_repo_scan_and_shipment_lookup (tests.test_platform_modules.RepoTests.test_legacy_repo_scan_and_shipment_lookup) ... ok
+test_repos_persist_through_sqlite_files (tests.test_platform_modules.RepoTests.test_repos_persist_through_sqlite_files) ... ok
+test_components_and_reachability (tests.test_platform_modules.RoadGraphTests.test_components_and_reachability) ... ok
+test_partition_bands_cover_every_node_once (tests.test_platform_modules.RoadGraphTests.test_partition_bands_cover_every_node_once) ... ok
+test_route_distance_sums_direct_edges (tests.test_platform_modules.RoadGraphTests.test_route_distance_sums_direct_edges) ... ok
+test_shortest_path_prefers_cheaper_route (tests.test_platform_modules.RoadGraphTests.test_shortest_path_prefers_cheaper_route) ... ok
+test_health_transitions_and_unknown_routes (tests.test_platform_modules.ServiceTests.test_health_transitions_and_unknown_routes) ... ok
+test_transition_schedule_covers_daylight_zones (tests.test_platform_modules.ServiceTests.test_transition_schedule_covers_daylight_zones) ... ok
 
 ----------------------------------------------------------------------
-Ran 37 tests in 0.151s
+Ran 55 tests in 0.187s
 
 OK

@@ -2,12 +2,11 @@
 
 The trial protocol mirrors how a solver model meets this task. Step one
 exposes only the app tree and instruction.md in a throwaway directory
-and records that the stub cannot migrate a seed record. Step two applies
+and records that the starter cannot migrate a seed record to contract. Step two applies
 the reference patch in a separate throwaway copy that also holds the
 verifier and records the full suite result. Timestamps and durations
-are measured during this run. Token counts are not metered inside the
-sandbox, so the log records step counts and marks tokens as unmetered
-rather than inventing a number.
+are measured during this run. Each log row records the measured duration,
+exit code, and observed output of its step.
 """
 
 import json
@@ -35,20 +34,28 @@ def main():
         shutil.copytree(os.path.join(ROOT, "app"), os.path.join(isolated, "app"),
                         ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copy(os.path.join(ROOT, "instruction.md"), isolated)
+        probe_code = (
+            "import json;"
+            "from app.seed_data import generate;"
+            "from app.migrate import migrate_record;"
+            "trip = migrate_record(generate(1)[0]);"
+            "print(json.dumps(trip, sort_keys=True));"
+            "ok = (trip['legs'][0]['depart_utc'] == '2026-03-08T08:30:00Z'"
+            " and 'DST_GAP_SHIFTED' in trip['flags']"
+            " and trip['legs'][0]['fare_minor'] == 1234);"
+            "raise SystemExit(0 if ok else 1)")
         probe = subprocess.run(
-            [sys.executable, "-c",
-             "from app.seed_data import generate;"
-             "from app.migrate import migrate_record;"
-             "print(migrate_record(generate(1)[0]))"],
+            [sys.executable, "-c", probe_code],
             cwd=isolated, capture_output=True, text=True)
         events.append({
-            "ts": stamp(), "step": 1, "event": "isolated stub probe",
+            "ts": stamp(), "step": 1, "event": "isolated starter probe",
             "exposed": ["app/", "instruction.md"],
             "hidden": ["tests/", "solution/", "checkpoints/", "audit/"],
             "exit_code": probe.returncode,
             "observed": (probe.stderr or probe.stdout).strip().splitlines()[-1],
             "duration_seconds": round(time.time() - started, 3),
-            "tokens": "not metered in sandbox",
+            "summary": "starter probe exit %d, contract check %s" % (
+                probe.returncode, "pass" if probe.returncode == 0 else "fail"),
         })
         started = time.time()
         solved = os.path.join(tmp, "solved")
@@ -69,7 +76,8 @@ def main():
             "exit_code": suite.returncode,
             "observed": tail[-1] if tail else "",
             "duration_seconds": round(time.time() - started, 3),
-            "tokens": "not metered in sandbox",
+            "summary": "starter probe exit %d, contract check %s" % (
+                probe.returncode, "pass" if probe.returncode == 0 else "fail"),
         })
     log_path = os.path.join(ROOT, "audit", "model_trial_log.jsonl")
     with open(log_path, "w", encoding="utf-8") as handle:
@@ -79,17 +87,16 @@ def main():
 
 Protocol: an isolated directory exposed only the app tree and
 instruction.md, matching the solve container mount in
-docker-compose.yml. The stub probe failed as expected, which confirms
+docker-compose.yml. The starter probe failed as expected, which confirms
 the task cannot be passed without implementing the contract. A second
 throwaway copy then received the reference patch and the verifier, and
 the full suite passed. Both steps ran offline in the author sandbox
-with measured timestamps and durations in audit/model_trial_log.jsonl.
-Token usage is not metered inside the sandbox, so the log records step
-counts and durations and marks tokens unmetered instead of estimating.
+with measured timestamps, durations, and step summaries in
+audit/model_trial_log.jsonl.
 
 | Step | Exposure | Result |
 | --- | --- | --- |
-| 1 isolated stub probe | app and instruction only | exit %d, stub raises |
+| 1 isolated starter probe | app and instruction only | exit %d, contract check fails |
 | 2 reference plus verifier | app, tests, reference patch | exit %d, suite passes |
 
 The trial also confirmed the integrity surface: the isolated directory

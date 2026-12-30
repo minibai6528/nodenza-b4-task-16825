@@ -1,5 +1,12 @@
 # Checkpoint M3: Batch safety and reconciliation
 
-M3 covers the operational half of a large migration: checkpoint input digest and hash chain, crash resume equality, tamper detection, dual-write reconciliation buckets, and the rollback manifest checksum.
+M3 covers the cutover safety properties: checkpointed batches resume
+to a result identical to an uninterrupted run, a digest mismatch
+raises instead of mixing inputs, checkpoint tampering is detected by
+recomputing the hash chain, reconciliation buckets matched, missing,
+extra, fare mismatch, and distance mismatch trips, and the rollback
+manifest checksum covers trips sorted by id.
 
-Replay: run `sh audit/verify_all.sh` from the repository root. The milestone replay step validates the DAG shape, confirms this checkpoint directory exists, and re-checks the acceptance evidence named in milestones/DAG.json.
+Replay: run `sh audit/verify_all.sh` from the repository root. The
+batch and reconcile suites run inside every nop, reference, and
+alternative capture, and milestone replay validates this checkpoint.

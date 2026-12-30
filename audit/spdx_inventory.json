@@ -8,30 +8,49 @@
     },
     {
       "name": "python base image",
-      "role": "container base only",
+      "role": "application container base only",
       "spdx": "PSF-2.0 with Debian package licenses",
-      "version": "3.12-slim"
+      "version": "3.12.7-slim-bookworm"
+    },
+    {
+      "name": "Postgres",
+      "role": "partitioned legacy and target stores, container only",
+      "spdx": "PostgreSQL",
+      "version": "16.4-alpine"
+    },
+    {
+      "name": "Redis",
+      "role": "dispatch read cache, container only",
+      "spdx": "BSD-3-Clause",
+      "version": "7.2-alpine"
     },
     {
       "name": "nodenza-b4-task-16825",
       "role": "task, solutions, tests, audit",
       "spdx": "MIT",
-      "version": "1.0"
+      "version": "2.0"
     }
   ],
   "copyleft_components": [],
   "copyleft_count": 0,
   "imports_observed": [
     "app",
+    "argparse",
     "ast",
+    "collections",
     "copy",
+    "dataclasses",
     "datetime",
+    "decimal",
     "hashlib",
+    "heapq",
     "json",
+    "math",
     "os",
     "random",
     "re",
     "shutil",
+    "sqlite3",
     "subprocess",
     "sys",
     "tempfile",

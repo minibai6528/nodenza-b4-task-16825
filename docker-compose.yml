@@ -1,4 +1,30 @@
 services:
+  db:
+    image: postgres:16.4-alpine
+    environment:
+      POSTGRES_DB: tripstore
+      POSTGRES_USER: tripstore
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tripstore -d tripstore"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+    networks:
+      - migration-net
+  cache:
+    image: redis:7.2-alpine
+    command: ["redis-server", "--appendonly", "no", "--save", ""]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+    networks:
+      - migration-net
   solve:
     build: .
     working_dir: /workspace
@@ -14,3 +40,26 @@ services:
       - ./app:/workspace/app:ro
       - ./tests:/workspace/tests:ro
     command: ["python3", "-m", "unittest", "discover", "-s", "tests", "-t", "."]
+  migrate:
+    build: .
+    working_dir: /workspace
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+    environment:
+      DATABASE_HOST: db
+      DATABASE_NAME: tripstore
+      DATABASE_USER: tripstore
+      CACHE_HOST: cache
+    volumes:
+      - ./app:/workspace/app:ro
+      - ./fixtures:/workspace/fixtures:ro
+    networks:
+      - migration-net
+    command: ["python3", "-m", "app.migrate", "--help"]
+volumes:
+  db-data:
+networks:
+  migration-net:

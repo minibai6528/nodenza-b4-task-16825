@@ -1,5 +1,13 @@
 # Checkpoint M2: Reference and alternative engines
 
-M2 proves oracle and nop contrast. The stub fails, the reference passes, and a second engine built on candidate UTC enumeration and Fraction money passes the same fixtures, showing the tests bind behavior rather than implementation shape.
+M2 proves the contract is satisfiable two different ways. The
+reference patch repairs each coupled defect in the module that owns
+it, across eleven files. The alternative patch leaves the legacy
+modules untouched and replaces the orchestrator with a self-contained
+engine using candidate UTC enumeration, Fraction money, dataclass
+legs, and recursive batches. Both apply once from a clean starter
+through solution/solve.sh, with ALT=1 selecting the alternative, and
+both pass the full suite while the untouched starter fails it.
 
-Replay: run `sh audit/verify_all.sh` from the repository root. The milestone replay step validates the DAG shape, confirms this checkpoint directory exists, and re-checks the acceptance evidence named in milestones/DAG.json.
+Replay: run `sh audit/verify_all.sh` from the repository root and
+read the nop, reference, and alternative captures in audit/.

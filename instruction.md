@@ -2,10 +2,17 @@
 
 You are the migration engineer for a maps and travel platform whose trip
 store still writes schema v1 records. The v2 store is ready. Your job is
-to implement the migration in `app/migrate.py` so that every behavior
-below holds exactly. The verifier checks behavior only, with fixed
-synthetic fixtures, offline, and with no network access. Read the stub
-docstrings for the public function signatures you must keep.
+to repair the migration across the `app/` package so that every
+behavior below holds exactly. The starter is a working multi-module
+legacy system, not a stub: road graph, geo grid index, zone rules,
+fare ledger, trip state machine, legacy and target repositories, dual
+write router, backfill pipeline, parity checker, cache encoding, SQL
+store, and service handlers are wired together through
+`app/migrate.py`. The defects are real coupling defects inside those
+modules, so a fix in one module must keep the others honest. The
+verifier checks behavior only, with fixed synthetic fixtures, offline,
+and with no network access. Keep the public function signatures in
+`app/migrate.py`; internals may move between modules.
 
 ## Input shape, schema v1
 
@@ -69,7 +76,7 @@ with optional seconds, a named `zone`, a decimal fare string in
    the input. Migrating must never mutate the v1 input record either.
 9. `migrate_batch` processes records in batches and, when a checkpoint
    path is given, atomically rewrites the checkpoint after every batch.
-   The checkpoint stores the input input digest (SHA-256 of canonical
+   The checkpoint stores the input digest (SHA-256 of canonical
    JSON), `next_index`, `total`, the results so far, and a hash chain
    that starts from the SHA-256 of the bytes `nodenza-16825-genesis`
    and steps with SHA-256 of chain plus trip id plus status. Resuming
@@ -91,6 +98,17 @@ with optional seconds, a named `zone`, a decimal fare string in
     when some trips quarantine, and exits 2 on malformed JSON or a
     non-list payload.
 
+## Environment
+
+The offline environment is defined by `Dockerfile` and
+`docker-compose.yml`. The application image packages only the starter
+`app/` tree and `fixtures/instruction.md`. Postgres 16 and Redis 7.2
+services carry the partitioned legacy and target schemas from
+`db/migrations/` with synthetic seed rows from `db/seed.sql`, applied
+through `db/init/` on first start. Local verification needs neither
+service: the standard library repositories and pure protocol encoding
+mirror the same contracts, and no database driver is required.
+
 ## Constraints
 
 Use only the Python standard library. Do not read the tests, solution,
@@ -98,5 +116,5 @@ checkpoints, or audit trees from application code, do not hardcode
 fixture answers, do not shell out, and do not touch the network. The
 seed data in `app/seed_data.py` is synthetic and deterministic, and it
 must migrate with zero quarantines. Success means the full verifier
-suite passes against your implementation while the untouched stub
+suite passes against your implementation while the untouched starter
 fails it.
