@@ -3,13 +3,14 @@
 set -eu
 cd "$(dirname "$0")/../.."
 unset PGHOST REDIS_HOST REQUIRE_LIVE_INFRA API_BASE_URL || true
+export PYTHONDONTWRITEBYTECODE=1
 test ! -e audit/model_trial.py || { echo "fake model trial script remains"; exit 1; }
 for f in milestones/trace.jsonl audit/model_trial_log.jsonl \
   audit/model_trial_report.md audit/model_trial_diff.patch \
   audit/live_compose_proof.txt; do
   test -f "$f" || { echo "missing host evidence $f"; exit 1; }
 done
-python3 - <<'PY'
+python3 -B - <<'PY'
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location(
     "verify_all", "audit/verify_all.py")
@@ -21,9 +22,9 @@ for problem in problems:
 print("host evidence: " + summary)
 sys.exit(1 if problems else 0)
 PY
-python3 audit/run_negative_controls.py | tail -1
+python3 -B audit/run_negative_controls.py | tail -1
 tmp_out=$(mktemp -d)
-python3 audit/compliance_scan.py --out-dir "$tmp_out" | tail -1
+python3 -B audit/compliance_scan.py --out-dir "$tmp_out" | tail -1
 rm -rf "$tmp_out"
 sha256sum -c audit/SHA256SUMS >/dev/null
 echo "SHA256SUMS verified"

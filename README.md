@@ -64,7 +64,7 @@ The reference repairs each coupled defect where it lives across
 ten modules. The alternative leaves the legacy modules untouched
 and replaces the orchestrator with a self-contained engine that
 enumerates candidate UTC instants per offset, parses money as exact
-fractions, moves legs through frozen dataclasses, and recurses over
+fractions, moves legs through frozen dataclasses, and iterates over
 batches. Both satisfy the same fixtures.
 
 ## Verify locally, no Docker needed

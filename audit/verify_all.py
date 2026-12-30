@@ -250,6 +250,15 @@ def evidence_integrity():
             problems.append("live compose proof missing " + needle)
     if proof.count("OK") < 2:
         problems.append("live compose proof lacks oracle and alt passes")
+    apply_check = subprocess.run(
+        ["git", "apply", "--check", "audit/model_trial_diff.patch"],
+        cwd=ROOT, capture_output=True, text=True)
+    if apply_check.returncode != 0:
+        problems.append(
+            "blind model diff does not apply to the current starter: "
+            + (apply_check.stderr or "").strip().splitlines()[0]
+            if (apply_check.stderr or "").strip() else
+            "blind model diff does not apply to the current starter")
     summary = ("host evidence consistent: 4 blind turns, %d input and "
                "%d output metered tokens, %d byte model diff over %d "
                "files, live proof NOP 27+1 fail and oracle/alt 62/62"

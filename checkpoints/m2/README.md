@@ -5,7 +5,7 @@ reference patch repairs each coupled defect in the module that owns
 it, across ten files. The alternative patch leaves the legacy
 modules untouched and replaces the orchestrator with a self-contained
 engine using candidate UTC enumeration, Fraction money, dataclass
-legs, and recursive batches. Both apply once from a clean starter
+legs, and iterative batches. Both apply once from a clean starter
 through solution/solve.sh, with ALT=1 selecting the alternative, and
 both pass the full suite offline and live while the untouched
 starter fails it in both modes.
