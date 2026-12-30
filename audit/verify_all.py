@@ -250,6 +250,14 @@ def evidence_integrity():
             problems.append("live compose proof missing " + needle)
     if proof.count("OK") < 2:
         problems.append("live compose proof lacks oracle and alt passes")
+    live_grading = [row for row in log if row.get("event")
+                    == "blind_model_live_compose_grading"]
+    if not live_grading or live_grading[-1].get("exit_code") != 0 \
+            or "exit 0; Ran 62 tests" not in \
+            live_grading[-1].get("summary", ""):
+        problems.append("blind live grading is not exit 0 over 62 tests")
+    if "exit 0; Ran 62 tests in 2.736s; OK" not in report:
+        problems.append("trial report missing final live 62/62 result")
     apply_check = subprocess.run(
         ["git", "apply", "--check", "audit/model_trial_diff.patch"],
         cwd=ROOT, capture_output=True, text=True)
@@ -261,7 +269,7 @@ def evidence_integrity():
             "blind model diff does not apply to the current starter")
     summary = ("host evidence consistent: 4 blind turns, %d input and "
                "%d output metered tokens, %d byte model diff over %d "
-               "files, live proof NOP 27+1 fail and oracle/alt 62/62"
+               "files, blind live 62/62 exit 0, live proof NOP 27+1 fail and oracle/alt 62/62"
                % (total_in, total_out, os.path.getsize(diff_path),
                   len(diff_files)))
     return problems, summary

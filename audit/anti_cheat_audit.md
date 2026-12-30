@@ -46,7 +46,8 @@ Findings:
    isolated clean room against the final v3.0.0 starter and the
    62 test suite, 81701 input and 18908 output metered tokens, a
    74808 byte model diff over 12 files that applies cleanly to the
-   starter, final live Compose score 61/62. milestones/trace.jsonl,
+   starter, final live Compose score 62/62 (exit 0; Ran 62 tests
+   in 2.736s; OK) after regrading with the fixed anti-cheat test. milestones/trace.jsonl,
    audit/model_trial_log.jsonl, audit/model_trial_report.md, and
    audit/model_trial_diff.patch cross-check each other in
    audit/verify_all.py, which also fails if a fake trial script
