@@ -1,4 +1,4 @@
-# Live Multi-Container Docker Compose Verification Proof (#16825 V2.1)
+# Live Multi-Container Docker Compose Verification Proof (#16825 v3.0.0)
 
 Verified on host Docker engine with real containers (`postgres:16.4-alpine`, `redis:7.2-alpine`, live HTTP API service, and `verify` test container over internal bridge network `migration-net`).
 

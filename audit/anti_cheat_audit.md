@@ -43,9 +43,10 @@ Findings:
    rows carry the same synthetic records.
 7. The blind model trial evidence is host-measured, not fabricated
    here: four independent gpt-6.3-astra turns in a physically
-   isolated clean room, 81236 input and 13314 output metered
-   tokens, a 62987 byte model diff over 10 files, final live
-   Compose score 60/61. milestones/trace.jsonl,
+   isolated clean room against the final v3.0.0 starter and the
+   62 test suite, 81701 input and 18908 output metered tokens, a
+   74808 byte model diff over 12 files that applies cleanly to the
+   starter, final live Compose score 61/62. milestones/trace.jsonl,
    audit/model_trial_log.jsonl, audit/model_trial_report.md, and
    audit/model_trial_diff.patch cross-check each other in
    audit/verify_all.py, which also fails if a fake trial script
